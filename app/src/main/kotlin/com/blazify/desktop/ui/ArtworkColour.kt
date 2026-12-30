@@ -196,6 +196,21 @@ class Accent(val label: String, val head: Long, val tail: Long) {
         /** The ones you can pick, in the order they're offered. */
         val offered = listOf(Blaze, Ocean, Forest, Rose, Violet, Sand)
 
-        fun named(label: String) = offered.firstOrNull { it.label == label } ?: Blaze
+        /** Parse a user-supplied `#RRGGBB` or `RRGGBB` hex code into an [Accent]. */
+        fun fromHex(raw: String): Accent? {
+            val clean = raw.trim().removePrefix("#").uppercase()
+            if (clean.length != 6 || clean.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
+            val rgb = clean.toLong(16)
+            val head = 0xFF000000L or rgb
+            val awt = java.awt.Color(head.toInt())
+            val hsb = java.awt.Color.RGBtoHSB(awt.red, awt.green, awt.blue, null)
+            val tailRgb = java.awt.Color.HSBtoRGB(hsb[0], (hsb[1] * 1.05f).coerceIn(0f, 1f), (hsb[2] * 0.72f).coerceIn(0.12f, 1f))
+            val tail = tailRgb.toLong() and 0xFFFFFFFFL
+            return Accent("#$clean", head, tail)
+        }
+
+        fun named(label: String): Accent =
+            if (label.startsWith("#")) fromHex(label) ?: Blaze
+            else offered.firstOrNull { it.label == label } ?: Blaze
     }
 }

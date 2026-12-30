@@ -24,6 +24,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,7 +84,17 @@ fun LookAndFeelSection(
     section: @Composable (String, (() -> Unit)?, @Composable () -> Unit) -> Unit,
 ) {
     section("Accent", Look::resetAccent) {
+        var hexInput by remember(Look.picked.label) {
+            mutableStateOf("#%06X".format(Look.picked.head and 0xFFFFFF))
+        }
+        var hexError by remember { mutableStateOf(false) }
+
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Choices(
+                listOf("Auto (Song)", "Manual (#HEX)"),
+                if (Look.dynamicColour) "Auto (Song)" else "Manual (#HEX)",
+            ) { picked -> Look.chooseDynamicColour(picked == "Auto (Song)") }
+
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Accent.offered.forEach { accent ->
                     val on = accent == Look.picked && !Look.dynamicColour
@@ -94,7 +108,10 @@ fun LookAndFeelSection(
                                 if (on) Modifier.border(2.dp, Blz.ink, CircleShape)
                                 else Modifier.hoverBackground(Blz.hover, hovered, source),
                             )
-                            .clickable { Look.chooseAccent(accent) },
+                            .clickable {
+                                hexError = false
+                                Look.chooseAccent(accent)
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (on) {
@@ -103,12 +120,56 @@ fun LookAndFeelSection(
                     }
                 }
             }
-            Switch("Take the colour from the artwork", Look.dynamicColour, Look::chooseDynamicColour)
+
+            if (!Look.dynamicColour) {
+                val preview = Accent.fromHex(hexInput)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .padding(bottom = 6.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(preview?.start ?: Look.picked.start)
+                            .border(1.5.dp, Blz.line, CircleShape),
+                    )
+                    Box(Modifier.weight(1f)) {
+                        TypeIn(
+                            label = "Manual hex colour",
+                            hint = "#F9A8D4",
+                            value = hexInput,
+                            onValue = {
+                                hexInput = it.take(7)
+                                hexError = false
+                            },
+                        )
+                    }
+                    val (applySrc, applyHover) = rememberHovered()
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Brush.linearGradient(listOf(Blaze.Amber, Blaze.Ember)))
+                            .hoverGlow(applyHover, applySrc)
+                            .clickable { hexError = !Look.chooseManualHex(hexInput) }
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                    ) {
+                        Text("Apply", color = Blaze.OnAmber, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (hexError) {
+                    Text("Enter a valid 6-digit hex code like #F9A8D4", color = Blaze.Ember, fontSize = 11.5.sp)
+                }
+            }
+
+            Switch("Auto theme colour from playing song", Look.dynamicColour, Look::chooseDynamicColour)
             Switch("Colour the whole window, not just the accent", Look.tintedWindow, Look::chooseTintedWindow)
             Switch("Pure black in dark mode, best on OLED screens", Look.pureBlack, Look::choosePureBlack)
             Text(
-                if (Look.dynamicColour) "Following the cover of whatever is playing"
-                else "${Look.picked.label} — used for whatever is playing, and nothing else",
+                if (Look.dynamicColour) "Auto — following the cover of whatever is playing"
+                else "Manual (${Look.picked.label}) — fixed across every screen",
                 color = Blz.dim, fontSize = 11.5.sp,
             )
         }

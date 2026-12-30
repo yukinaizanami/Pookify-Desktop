@@ -111,7 +111,7 @@ fun AboutSection(
 
             Text(
                 "Pookify is built and maintained by Yukina Izanami — a Sakura-themed music " +
-                    "player for Linux (.AppImage) and Windows (.exe).\n" +
+                    "player for Linux (.AppImage), Windows (.exe), and macOS (.dmg).\n" +
                     "Instagram: @yukinaizanami • Website: kinioto-anime.com/en/\n" +
                     "Support: buymeacoffee.com/yukinaizanami",
                 color = Blz.muted, fontSize = 13.sp, lineHeight = 21.sp,

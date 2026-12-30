@@ -99,7 +99,7 @@ class PlaylistTransferTest {
     fun `a shared link carries the name and the songs, and reads back the same`() {
         val songs = listOf(track("fJ9rUzIMcZQ"), track("file:/home/x/song.mp3"), track("dQw4w9WgXcQ"))
         val link = SharedPlaylists.link("Mix ✨ für dich", songs)
-        assertTrue(link.url.startsWith("https://rajendra7169.github.io/blazify/playlist#1."))
+        assertTrue(link.url.startsWith("${SharedPlaylists.BASE}1."))
         assertTrue(link.url.endsWith(".fJ9rUzIMcZQdQw4w9WgXcQ"))
         assertTrue('=' !in link.url)
         assertEquals(2, link.shared)
@@ -117,7 +117,7 @@ class PlaylistTransferTest {
         assertEquals(150, link.shared)
         assertEquals(10, link.overLimit)
         assertEquals(150, SharedPlaylists.parse(link.url)?.ids?.size)
-        assertNull(SharedPlaylists.parse("https://rajendra7169.github.io/blazify/playlist#2.TG9uZw.fJ9rUzIMcZQ"))
+        assertNull(SharedPlaylists.parse("${SharedPlaylists.BASE}2.TG9uZw.fJ9rUzIMcZQ"))
     }
 
     @Test

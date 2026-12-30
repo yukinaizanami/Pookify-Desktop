@@ -20,7 +20,7 @@ fun main(args: Array<String>): Unit = runBlocking {
                     "${it.kind}  ${it.title} — ${it.subtitle}"
                 } ?: "nothing"))
             },
-            onFailure = { println("%-10s failed: ${it.message}".format(scope.label)) },
+            onFailure = { println("%-10s failed: %s".format(scope.label, it.message)) },
         )
     }
 }

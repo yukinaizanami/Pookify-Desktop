@@ -359,7 +359,20 @@ object Look {
     var startTab by mutableStateOf(read("startTab", Destination.Home) { Destination.valueOf(it) })
         private set
 
-    fun chooseAccent(value: Accent) { chosen = value; put("accent", value.label) }
+    fun chooseAccent(value: Accent) {
+        chosen = value
+        put("accent", value.label)
+        chooseDynamicColour(false)
+    }
+
+    /** Apply a custom `#RRGGBB` hex accent and switch to manual theme mode. */
+    fun chooseManualHex(hex: String): Boolean {
+        val parsed = Accent.fromHex(hex) ?: return false
+        chosen = parsed
+        put("accent", parsed.label)
+        chooseDynamicColour(false)
+        return true
+    }
 
     fun chooseDynamicColour(value: Boolean) {
         dynamicColour = value

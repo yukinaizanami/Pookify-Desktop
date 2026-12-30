@@ -12,7 +12,7 @@
 
 ## ✨ Features
 
-- **Sakura Base Theme** (`#F9A8D4` → `#C4B5FD`) with custom Pookify icon (`pookify.png` & multi-size `pookify.ico`).
+- **Sakura Base Theme & Custom Hex** — Auto mode (follows song cover art) or Manual (`#HEX` colour code), with custom Pookify icon (`pookify.png` & multi-size `pookify.ico`).
 - **Ad-Free Streaming, Local Music & FLAC Playback** (via `libvlc` + Media keys / MPRIS).
 - **Synced Lyrics, 10-Band EQ, AutoEQ, Scrobbling, Pookify Together & Spotify Import**.
 - **Automated Releases** — GitHub Actions workflow ([build-pookify.yml](.github/workflows/build-pookify.yml)) builds **Linux `.AppImage`**, **Windows `.exe`**, and **macOS `.dmg`**.

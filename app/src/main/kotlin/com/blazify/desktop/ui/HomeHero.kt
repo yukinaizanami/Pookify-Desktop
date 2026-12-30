@@ -68,8 +68,9 @@ fun HomeHero(
     modifier: Modifier = Modifier,
 ) {
     val dark = Blz.dark
-    val hero = remember {
-        runCatching { useResource("blazify_people.png") { loadImageBitmap(it) } }.getOrNull()
+    val hero = remember(dark) {
+        val name = if (dark) "blaze_home_dark.png" else "blaze_home_light.png"
+        runCatching { useResource(name) { loadImageBitmap(it) } }.getOrNull()
     }
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -101,51 +102,35 @@ fun HomeHero(
 
             hero?.let { picture ->
                 Canvas(Modifier.matchParentSize()) {
-                    // Scaled to cover the hero rather than to match its width.
-                    // Sizing off the width alone made the crowd a thin band on
-                    // a narrow window and an enormous one on a wide screen —
-                    // the same picture, a completely different size, which is
-                    // the opposite of responsive. Covering keeps the figures
-                    // the same size relative to the hero at every width; what
-                    // changes is how many of them fit.
-                    val scale = maxOf(
-                        size.width / picture.width,
-                        size.height / picture.height,
-                    )
+                    // Fit the chibi fox hero proportionally inside the right side
+                    // without stretching or clipping her ears or tail.
+                    val scale = (size.height * 0.94f) / picture.height
                     val drawn = IntSize(
-                        (picture.width * scale).toInt(),
-                        (picture.height * scale).toInt(),
+                        (picture.width * scale).toInt().coerceAtLeast(1),
+                        (picture.height * scale).toInt().coerceAtLeast(1),
                     )
+                    val rightInset = (size.width * 0.03f).toInt().coerceAtLeast(16)
                     drawImage(
                         image = picture,
-                        // Anchored right and top: the words live on the left,
-                        // and heads matter more than feet.
-                        // Lifted a little so the crowd sits across the middle of
-                        // the wordmark rather than starting at the top of it.
                         dstOffset = IntOffset(
-                            size.width.toInt() - drawn.width,
-                            -(size.height * 0.10f).toInt(),
+                            (size.width.toInt() - drawn.width - rightInset).coerceAtLeast(0),
+                            ((size.height.toInt() - drawn.height) / 2).coerceAtLeast(0),
                         ),
                         dstSize = drawn,
-                        // Painted normally now. The picture carries its own
-                        // transparency, so there is no black rectangle to get
-                        // rid of — and adding light, which is how that was
-                        // done before, would have erased the lettering
-                        // completely: it is pure black, and black adds nothing.
-                        alpha = if (dark) 0.95f else 0.85f,
+                        alpha = if (dark) 0.98f else 0.95f,
                     )
                 }
             }
 
-            // Across the whole width: solid where the words are, gone by the
-            // far edge, so the picture emerges rather than starting.
+            // Solid on the left for crisp typography, clearing quickly so the
+            // chibi mascot on the right stays vivid without any seam.
             Box(
                 Modifier.matchParentSize().background(
                     Brush.horizontalGradient(
                         0f to Blz.page,
-                        0.34f to Blz.page,
-                        0.58f to Blz.page.copy(alpha = 0.45f),
-                        1f to Color.Transparent,
+                        0.32f to Blz.page,
+                        0.54f to Blz.page.copy(alpha = 0.28f),
+                        0.72f to Color.Transparent,
                     ),
                 ),
             )

@@ -238,8 +238,9 @@ fun BlazifyTheme(dark: Boolean = true, content: @Composable () -> Unit) {
         else -> NightColors
     }
     // Pure black is a deliberate choice of no colour at all, so it wins.
-    val wanted = ArtworkColour.accent
-        ?.takeIf { Look.tintedWindow && Look.dynamicColour && !Look.pureBlack }
+    val tintSource = if (Look.dynamicColour) ArtworkColour.accent else Look.picked
+    val wanted = tintSource
+        ?.takeIf { Look.tintedWindow && !Look.pureBlack }
         ?.let { tinted(base, it) }
         ?: base
 
