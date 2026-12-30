@@ -1,0 +1,58 @@
+<p align="center">
+  <img src="docs/assets/pookify-green-promo.jpg" alt="Pookify Desktop — Lossless FLAC, Sakura Theme, Poweramp-Style DSP" width="100%" />
+</p>
+
+<h1 align="center">Pookify Desktop</h1>
+<p align="center">
+  Sakura-themed open-source music player for <strong>Linux (.AppImage)</strong> &amp; <strong>Windows (.exe)</strong><br />
+  By <strong>Yukina Izanami</strong> · <a href="https://www.instagram.com/yukinaizanami">@yukinaizanami</a> · <a href="https://kinioto-anime.com/en/">kinioto-anime.com/en/</a> · <a href="https://buymeacoffee.com/yukinaizanami">Buy Me a Coffee</a>
+</p>
+
+---
+
+## ✨ Features
+
+- **Sakura Base Theme** (`#F9A8D4` → `#C4B5FD`) with custom Pookify icon (`pookify.png` & multi-size `pookify.ico`).
+- **Ad-Free Streaming, Local Music & FLAC Playback** (via `libvlc` + Media keys / MPRIS).
+- **Synced Lyrics, 10-Band EQ, AutoEQ, Scrobbling, Pookify Together & Spotify Import**.
+- **Automated Releases** — GitHub Actions workflow ([build-pookify.yml](.github/workflows/build-pookify.yml)) builds both **Linux `.AppImage`** and **Windows `.exe`**.
+
+---
+
+## 📸 Screenshots
+
+> _Replace these placeholders with fresh Pookify Desktop screenshots after running `Pookify.AppImage` or `Pookify.exe`._
+
+| Home | Now Playing & Audio | Lyrics |
+| :---: | :---: | :---: |
+| _Coming soon — add `docs/assets/pookify-desktop-home.png`_ | _Coming soon — add `docs/assets/pookify-desktop-player.png`_ | _Coming soon — add `docs/assets/pookify-desktop-lyrics.png`_ |
+
+---
+
+## 🛠️ Build From Source
+
+### Linux (`.AppImage`)
+```bash
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
+./gradlew :app:createDistributable
+bash packaging/linux/build-appimage.sh
+```
+
+### Windows (`.exe`)
+```powershell
+.\gradlew.bat :app:packageExe
+```
+
+---
+
+## ☕ Support & Links
+
+- **Instagram:** [@yukinaizanami](https://www.instagram.com/yukinaizanami)
+- **Website:** [kinioto-anime.com/en/](https://kinioto-anime.com/en/)
+- **Buy Me a Coffee:** [buymeacoffee.com/yukinaizanami](https://buymeacoffee.com/yukinaizanami)
+
+---
+
+## 📄 License
+
+Free and open source under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE) for full license terms and upstream open-source copyright notices.

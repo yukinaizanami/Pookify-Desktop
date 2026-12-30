@@ -1,0 +1,49 @@
+name: Build Pookify Desktop (Linux AppImage + Windows EXE)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  linux-appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install build deps
+        run: sudo apt-get update && sudo apt-get install -y libvlc-dev vlc-plugin-base
+
+      - name: Build distributable
+        run: ./gradlew :app:createDistributable --no-daemon
+
+      - name: Build AppImage
+        run: bash packaging/linux/build-appimage.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pookify-Linux-AppImage
+          path: app/build/compose/binaries/main/appimage/*.AppImage
+
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build Windows EXE
+        run: ./gradlew.bat :app:packageExe --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pookify-Windows-EXE
+          path: app/build/compose/binaries/main/exe/*.exe
