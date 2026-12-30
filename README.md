@@ -1,7 +1,5 @@
 <p align="center">
-  <img src="docs/assets/pookify-banner.jpg" alt="Pookify Desktop" width="46%" />
-  &nbsp;&nbsp;
-  <img src="docs/assets/pookify-promo-2.jpg" alt="Pookify Desktop Promo" width="38%" />
+  <img src="docs/assets/pookify-banner.jpg" alt="Pookify Desktop" width="380" />
 </p>
 
 <h1 align="center">Pookify Desktop</h1>
@@ -58,3 +56,9 @@ bash packaging/linux/build-appimage.sh
 ## 📄 License
 
 Free and open source under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE) for full license terms and upstream open-source copyright notices.
+
+---
+
+<p align="center">
+  <img src="docs/assets/pookify-promo-2.jpg" alt="Pookify Desktop Promo" width="360" />
+</p>
