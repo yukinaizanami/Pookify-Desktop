@@ -75,10 +75,10 @@ fun GreetingCard(modifier: Modifier = Modifier) {
             Image(
                 it,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp)
+                    .padding(end = 16.dp)
                     .requiredWidth(196.dp)
                     .requiredHeight(196.dp),
             )
