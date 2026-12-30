@@ -73,6 +73,9 @@ fun AboutSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
+                val creatorBitmap = remember {
+                    runCatching { useResource("creator_photo.jpg") { loadImageBitmap(it) } }.getOrNull()
+                }
                 Box(
                     Modifier
                         .size(88.dp)
@@ -80,7 +83,16 @@ fun AboutSection(
                         .background(Blz.surfaceHigh),
                     contentAlignment = androidx.compose.ui.Alignment.Center,
                 ) {
-                    com.blazify.desktop.ui.BlazifyLogo(size = 80.dp)
+                    if (creatorBitmap != null) {
+                        Image(
+                            bitmap = creatorBitmap,
+                            contentDescription = "Yukina Izanami",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        com.blazify.desktop.ui.BlazifyLogo(size = 80.dp)
+                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(

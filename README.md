@@ -4,8 +4,8 @@
 
 <h1 align="center">Pookify Desktop</h1>
 <p align="center">
-  Sakura-themed open-source music player for <strong>Linux (.AppImage)</strong> &amp; <strong>Windows (.exe)</strong><br />
-  By <strong>Yukina Izanami</strong> · <a href="https://www.instagram.com/yukinaizanami">@yukinaizanami</a> · <a href="https://kinioto-anime.com/en/">kinioto-anime.com/en/</a> · <a href="https://buymeacoffee.com/yukinaizanami">Buy Me a Coffee</a>
+  Sakura-themed open-source music player for <strong>Linux (.AppImage)</strong>, <strong>Windows (.exe)</strong> &amp; <strong>macOS (.dmg)</strong><br />
+  By <strong>Yukina Izanami</strong> · <a href="https://github.com/yukinaizanami/Pookify-Desktop">GitHub</a> · <a href="https://github.com/yukinaizanami/Pookify-Desktop/releases">Releases</a> · <a href="https://www.instagram.com/yukinaizanami">@yukinaizanami</a> · <a href="https://kinioto-anime.com/en/">kinioto-anime.com/en/</a> · <a href="https://buymeacoffee.com/yukinaizanami">Buy Me a Coffee</a>
 </p>
 
 ---
@@ -15,7 +15,7 @@
 - **Sakura Base Theme** (`#F9A8D4` → `#C4B5FD`) with custom Pookify icon (`pookify.png` & multi-size `pookify.ico`).
 - **Ad-Free Streaming, Local Music & FLAC Playback** (via `libvlc` + Media keys / MPRIS).
 - **Synced Lyrics, 10-Band EQ, AutoEQ, Scrobbling, Pookify Together & Spotify Import**.
-- **Automated Releases** — GitHub Actions workflow ([build-pookify.yml](.github/workflows/build-pookify.yml)) builds both **Linux `.AppImage`** and **Windows `.exe`**.
+- **Automated Releases** — GitHub Actions workflow ([build-pookify.yml](.github/workflows/build-pookify.yml)) builds **Linux `.AppImage`**, **Windows `.exe`**, and **macOS `.dmg`**.
 
 ---
 
@@ -45,8 +45,15 @@ bash packaging/linux/build-appimage.sh
 
 ---
 
+### macOS (`.dmg`)
+```bash
+./gradlew :app:packageDmg
+```
+
 ## ☕ Support & Links
 
+- **GitHub:** [yukinaizanami/Pookify-Desktop](https://github.com/yukinaizanami/Pookify-Desktop)
+- **Releases:** [Download Linux, Windows & macOS](https://github.com/yukinaizanami/Pookify-Desktop/releases)
 - **Instagram:** [@yukinaizanami](https://www.instagram.com/yukinaizanami)
 - **Website:** [kinioto-anime.com/en/](https://kinioto-anime.com/en/)
 - **Buy Me a Coffee:** [buymeacoffee.com/yukinaizanami](https://buymeacoffee.com/yukinaizanami)

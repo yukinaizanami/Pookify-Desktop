@@ -21,7 +21,7 @@ import java.util.Base64
  */
 object SharedPlaylists {
 
-    const val BASE = "https://rajendra7169.github.io/blazify/playlist#"
+    const val BASE = "https://yukinaizanami.github.io/Pookify/playlist#"
     private const val FORMAT = "1"
 
     /**
@@ -86,7 +86,7 @@ object SharedPlaylists {
     }
 
     /** What every one of these links contains, whoever's copy of the address. */
-    private const val MARK = "/blazify/playlist#"
+    private const val MARK = "/Pookify/playlist#"
 
     private val ID = Regex("[A-Za-z0-9_-]{11}")
 }

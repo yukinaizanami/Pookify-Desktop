@@ -155,14 +155,14 @@ compose.desktop {
         mainClass = "com.blazify.desktop.MainKt"
 
         nativeDistributions {
-            targetFormats(TargetFormat.Deb, TargetFormat.AppImage, TargetFormat.Msi, TargetFormat.Exe)
+            targetFormats(TargetFormat.Deb, TargetFormat.AppImage, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "Pookify"
             // Every build a tester is handed carries a new number. Package
             // managers decide what to do by comparing versions, so a rebuilt
             // package with the same one is not an upgrade — apt looks at it,
             // sees the version already installed and does nothing, which reads
             // as the fix not working.
-            packageVersion = "1.4.1"
+            packageVersion = "1.6.7"
 
             // Parts of the runtime the packaged copy would otherwise leave out.
             //
@@ -218,6 +218,11 @@ compose.desktop {
                 appCategory = "Audio"
                 debMaintainer = "pookify@local"
                 shortcut = true
+            }
+
+            macOS {
+                bundleID = "com.pookify.desktop"
+                packageName = "Pookify"
             }
         }
     }

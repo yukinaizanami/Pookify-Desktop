@@ -63,14 +63,26 @@ fun GreetingCard(modifier: Modifier = Modifier) {
         runCatching { useResource(name) { loadImageBitmap(it) } }.getOrNull()
     }
 
-    Box(modifier.fillMaxWidth().height(196.dp)) {
+    Box(modifier.fillMaxWidth().height(196.dp).clip(RoundedCornerShape(20.dp))) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(196.dp)
-                .clip(RoundedCornerShape(20.dp))
                 .background(Brush.linearGradient(listOf(start, end))),
         )
+
+        hero?.let {
+            Image(
+                it,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 24.dp)
+                    .requiredWidth(196.dp)
+                    .requiredHeight(196.dp),
+            )
+        }
 
         Column(
             Modifier
@@ -105,27 +117,6 @@ fun GreetingCard(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.2.sp,
                 modifier = Modifier.padding(top = 6.dp),
-            )
-        }
-
-        hero?.let {
-            Image(
-                it,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 34.dp)
-                    // Sized for a window rather than a panel. The card is wider
-                    // here, and a small figure at one end of it leaves the
-                    // middle looking like something failed to load.
-                    .requiredWidth(300.dp)
-                    .requiredHeight(360.dp)
-                    // A required height overflows evenly at both ends; shifting
-                    // up by half of it puts the bottom edge flush with the card
-                    // and leaves the rest standing above it.
-                    .offset(y = (-82).dp)
-                    .clip(RoundedCornerShape(12.dp)),
             )
         }
     }
