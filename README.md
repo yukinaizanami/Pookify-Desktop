@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/pookify-green-promo.jpg" alt="Pookify Desktop — Lossless FLAC, Sakura Theme, Poweramp-Style DSP" width="100%" />
+  <img src="docs/assets/pookigreen-promo.jpg" alt="Pookify Desktop — Lossless FLAC, Sakura Theme, Poweramp-Style DSP" width="100%" />
 </p>
 
 <h1 align="center">Pookify Desktop</h1>
