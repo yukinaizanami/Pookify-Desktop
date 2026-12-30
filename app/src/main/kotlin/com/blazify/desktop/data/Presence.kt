@@ -48,7 +48,7 @@ object Presence {
      * whichever application id is used, and somebody running their own build
      * may well want their own.
      */
-    var appId by mutableStateOf("1447278780795064401")
+    var appId by mutableStateOf("1587907210414129346")
         private set
 
     var enabled by mutableStateOf(false)
