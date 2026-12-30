@@ -123,6 +123,10 @@ fun ConnectionsSettingsSection(
             if (Presence.enabled) {
                 Toggle("Include the album cover", Presence.showArtwork, Presence::chooseArtwork)
                 Toggle("Offer a link to the song", Presence.showLink, Presence::chooseLink)
+                PlatformPicker(
+                    selected = Presence.platform,
+                    onSelect = Presence::choosePlatform,
+                )
                 Entry(
                     "Application id",
                     "Whose name and icon appear beside the song",
@@ -409,5 +413,47 @@ private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
                     .background(if (on) Blaze.OnAmber else Blz.muted),
             )
         }
+    }
+}
+
+@Composable
+private fun PlatformPicker(
+    selected: Presence.Platform,
+    onSelect: (Presence.Platform) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Listen link platform", color = Blz.ink, fontSize = 13.5.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Presence.Platform.entries.forEach { platform ->
+                val on = platform == selected
+                val (source, hovered) = rememberHovered()
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            if (on) Brush.linearGradient(listOf(Blaze.Amber, Blaze.Ember))
+                            else Brush.linearGradient(listOf(Blz.surfaceHigh, Blz.surfaceHigh)),
+                        )
+                        .then(
+                            if (on) Modifier.hoverGlow(hovered, source)
+                            else Modifier.hoverBackground(Blz.hover, hovered, source),
+                        )
+                        .clickable { onSelect(platform) }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        platform.label,
+                        color = if (on) Blaze.OnAmber else Blz.muted,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+        Text(
+            "Used for clickable song, artist, artwork, and button links in Discord.",
+            color = Blz.dim,
+            fontSize = 11.5.sp,
+        )
     }
 }

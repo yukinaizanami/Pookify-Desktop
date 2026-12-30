@@ -7,17 +7,24 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.HttpURLConnection
 import java.net.StandardProtocolFamily
+import java.net.URI
 import java.net.UnixDomainSocketAddress
+import java.net.URLEncoder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.SocketChannel
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Blazify Project (C) 2026
@@ -38,8 +45,23 @@ import java.nio.channels.SocketChannel
  */
 object Presence {
 
+    /** Target platform for Discord clickable links and listen button. */
+    enum class Platform(val id: String, val label: String, val buttonLabel: String) {
+        YtMusic("ytmusic", "YouTube Music", "Listen on YouTube Music"),
+        Spotify("spotify", "Spotify", "Listen on Spotify"),
+        AppleMusic("applemusic", "Apple Music", "Listen on Apple Music"),
+        ;
+
+        companion object {
+            fun fromId(id: String?): Platform =
+                entries.firstOrNull { it.id == id?.trim()?.lowercase() } ?: YtMusic
+        }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val store = File(Store.folder, "presence")
+    private val json = Json { ignoreUnknownKeys = true }
+    private val appleMusicCache = ConcurrentHashMap<String, String>()
 
     /**
      * The application this presence belongs to.
@@ -62,6 +84,10 @@ object Presence {
     var showLink by mutableStateOf(true)
         private set
 
+    /** Selected platform for Discord clickable track/artist/cover/button links. */
+    var platform by mutableStateOf(Platform.YtMusic)
+        private set
+
     var connected by mutableStateOf(false)
         private set
     var trouble by mutableStateOf<String?>(null)
@@ -71,6 +97,11 @@ object Presence {
     private var channel: SocketChannel? = null
     private var windowsPipe: RandomAccessFile? = null
 
+    @Volatile private var lastTrack: Track? = null
+    @Volatile private var lastPlaying: Boolean = false
+    @Volatile private var lastPositionSeconds: Double = 0.0
+    @Volatile private var lastUpdatedAtMs: Long = 0L
+
     init {
         runCatching {
             if (!store.exists()) return@runCatching
@@ -79,6 +110,7 @@ object Presence {
             appId = lines.getOrNull(1)?.takeIf { it.isNotBlank() } ?: appId
             showArtwork = lines.getOrNull(2) != "false"
             showLink = lines.getOrNull(3) != "false"
+            platform = Platform.fromId(lines.getOrNull(4))
         }
         if (enabled) scope.launch { open() }
     }
@@ -86,8 +118,13 @@ object Presence {
     private fun save() {
         runCatching {
             store.writeText(
-                listOf(enabled.toString(), appId, showArtwork.toString(), showLink.toString())
-                    .joinToString("\n"),
+                listOf(
+                    enabled.toString(),
+                    appId,
+                    showArtwork.toString(),
+                    showLink.toString(),
+                    platform.id,
+                ).joinToString("\n"),
             )
         }
     }
@@ -95,17 +132,53 @@ object Presence {
     fun choose(value: Boolean) {
         enabled = value
         save()
-        scope.launch { if (value) open() else close() }
+        scope.launch {
+            if (value) {
+                if (open()) refreshCurrent()
+            } else {
+                close()
+            }
+        }
     }
 
     fun chooseAppId(value: String) {
         appId = value.trim()
         save()
-        if (enabled) scope.launch { close(); open() }
+        if (enabled) {
+            scope.launch {
+                close()
+                if (open()) refreshCurrent()
+            }
+        }
     }
 
-    fun chooseArtwork(value: Boolean) { showArtwork = value; save() }
-    fun chooseLink(value: Boolean) { showLink = value; save() }
+    fun chooseArtwork(value: Boolean) {
+        showArtwork = value
+        save()
+        refreshCurrent()
+    }
+
+    fun chooseLink(value: Boolean) {
+        showLink = value
+        save()
+        refreshCurrent()
+    }
+
+    fun choosePlatform(value: Platform) {
+        platform = value
+        save()
+        refreshCurrent()
+    }
+
+    private fun refreshCurrent() {
+        val track = lastTrack ?: return
+        val elapsed = if (lastPlaying && lastUpdatedAtMs > 0L) {
+            (System.currentTimeMillis() - lastUpdatedAtMs).coerceAtLeast(0L) / 1000.0
+        } else {
+            0.0
+        }
+        show(track, lastPlaying, lastPositionSeconds + elapsed)
+    }
 
     // ── the pipe ─────────────────────────────────────────────────────────────
 
@@ -217,6 +290,10 @@ object Presence {
      * would be a message per second.
      */
     fun show(track: Track?, playing: Boolean, positionSeconds: Double) {
+        lastTrack = track
+        lastPlaying = playing
+        lastPositionSeconds = positionSeconds
+        lastUpdatedAtMs = System.currentTimeMillis()
         if (!enabled) return
         scope.launch {
             if (!connected && !open()) return@launch
@@ -226,47 +303,19 @@ object Presence {
                 return@launch
             }
 
-            val activity = buildJsonObject {
-                // Type 2 is "Listening to", which is what this is.
-                put("type", 2)
-                put("details", track.title.take(128))
-                put("state", track.artist.take(128).ifBlank { "Unknown artist" })
-
-                track.durationSeconds?.takeIf { it > 0 }?.let { length ->
-                    val now = System.currentTimeMillis()
-                    put(
-                        "timestamps",
-                        buildJsonObject {
-                            put("start", now - (positionSeconds * 1000).toLong())
-                            put("end", now + ((length - positionSeconds) * 1000).toLong())
-                        },
-                    )
-                }
-
-                if (showArtwork) {
-                    put(
-                        "assets",
-                        buildJsonObject {
-                            put("large_image", track.thumbnail ?: "pookify")
-                            put("large_text", track.title.take(128))
-                        },
-                    )
-                }
-
-                if (showLink && !LocalMusic.isLocal(track.id)) {
-                    put(
-                        "buttons",
-                        buildJsonArray {
-                            add(
-                                buildJsonObject {
-                                    put("label", "Listen")
-                                    put("url", "https://music.youtube.com/watch?v=${track.id}")
-                                },
-                            )
-                        },
-                    )
-                }
+            val appleMusicUrl = if (platform == Platform.AppleMusic) {
+                resolveAppleMusicUrl(track)
+            } else {
+                null
             }
+            val activity = buildActivityJson(
+                track = track,
+                positionSeconds = positionSeconds,
+                platform = platform,
+                showArtwork = showArtwork,
+                showLink = showLink,
+                appleMusicUrl = appleMusicUrl,
+            )
 
             send(
                 buildJsonObject {
@@ -277,7 +326,130 @@ object Presence {
         }
     }
 
-    private fun send(args: kotlinx.serialization.json.JsonObject) {
+    /**
+     * Builds a Spotify-style Listening Discord activity payload with clickable
+     * song (`details_url`), artist (`state_url`), artwork (`large_url`), button,
+     * and `status_display_type = 2`.
+     */
+    internal fun buildActivityJson(
+        track: Track,
+        positionSeconds: Double,
+        platform: Platform = Platform.YtMusic,
+        showArtwork: Boolean = true,
+        showLink: Boolean = true,
+        appleMusicUrl: String? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): JsonObject {
+        val artistText = track.artist.take(128).ifBlank { "Unknown artist" }
+        val encodedQuery = URLEncoder.encode(
+            "${track.artist} ${track.title}".trim().ifEmpty { track.title },
+            Charsets.UTF_8.name(),
+        )
+        val encodedArtist = URLEncoder.encode(
+            track.artist.trim().ifEmpty { track.title },
+            Charsets.UTF_8.name(),
+        )
+        val ytUrl = if (!LocalMusic.isLocal(track.id) && track.id.isNotBlank() && track.stream == null) {
+            "https://music.youtube.com/watch?v=${track.id}"
+        } else {
+            "https://music.youtube.com/search?q=$encodedQuery"
+        }
+        val primaryTargetUrl = when (platform) {
+            Platform.Spotify -> "https://open.spotify.com/search/$encodedQuery"
+            Platform.AppleMusic -> appleMusicUrl?.takeIf { it.startsWith("https://") }
+                ?: "https://music.apple.com/search?term=$encodedQuery"
+            Platform.YtMusic -> ytUrl
+        }
+        val artistTargetUrl = when (platform) {
+            Platform.Spotify -> "https://open.spotify.com/search/$encodedArtist"
+            Platform.AppleMusic -> "https://music.apple.com/search?term=$encodedArtist"
+            Platform.YtMusic -> "https://music.youtube.com/search?q=$encodedArtist"
+        }
+
+        return buildJsonObject {
+            // Type 2 is "Listening to", with status_display_type = 2 for Spotify-like status title.
+            put("type", 2)
+            put("name", "Pookify")
+            put("status_display_type", 2)
+            put("details", track.title.take(128))
+            put("details_url", primaryTargetUrl)
+            put("state", artistText)
+            put("state_url", artistTargetUrl)
+
+            track.durationSeconds?.takeIf { it > 0 }?.let { length ->
+                put(
+                    "timestamps",
+                    buildJsonObject {
+                        put("start", nowMs - (positionSeconds * 1000).toLong())
+                        put("end", nowMs + ((length - positionSeconds) * 1000).toLong())
+                    },
+                )
+            }
+
+            if (showArtwork) {
+                put(
+                    "assets",
+                    buildJsonObject {
+                        put("large_image", track.thumbnail ?: "pookify")
+                        put("large_text", track.title.take(128))
+                        put("large_url", primaryTargetUrl)
+                    },
+                )
+            }
+
+            if (showLink) {
+                put(
+                    "buttons",
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("label", platform.buttonLabel)
+                                put("url", primaryTargetUrl)
+                            },
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    /**
+     * Resolves and caches a direct Apple Music track URL (`https://music.apple.com/...`)
+     * via the public iTunes Search API so Apple Music links redirect straight to the song.
+     */
+    private fun resolveAppleMusicUrl(track: Track): String? {
+        if (track.id.isBlank() || track.title.isBlank()) return null
+        appleMusicCache[track.id]?.let { return it }
+        return runCatching {
+            val query = URLEncoder.encode("${track.artist} ${track.title}".trim(), Charsets.UTF_8.name())
+            val connection = (URI("https://itunes.apple.com/search?term=$query&entity=song&limit=1").toURL().openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("User-Agent", "Pookify/1.0")
+                setRequestProperty("Accept", "application/json")
+            }
+            val body = connection.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8)
+            val parsed = json.decodeFromString<ITunesSearchResponse>(body)
+            val url = parsed.results.firstOrNull()?.trackViewUrl
+                ?.takeIf { it.startsWith("https://music.apple.com/") }
+                ?: return null
+            appleMusicCache[track.id] = url
+            url
+        }.getOrNull()
+    }
+
+    @Serializable
+    private data class ITunesSearchResponse(
+        val results: List<ITunesTrack> = emptyList(),
+    )
+
+    @Serializable
+    private data class ITunesTrack(
+        val trackViewUrl: String? = null,
+    )
+
+    private fun send(args: JsonObject) {
         val frame = buildJsonObject {
             put("cmd", "SET_ACTIVITY")
             put("args", args)

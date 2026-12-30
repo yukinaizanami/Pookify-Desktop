@@ -1,0 +1,85 @@
+package com.blazify.desktop.data
+
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/**
+ * Blazify Project (C) 2026
+ * Licensed under GPL-3.0
+ */
+class PresenceTest {
+
+    @Test
+    fun `builds Spotify-like clickable Discord activity for YouTube Music`() {
+        val track = Track(
+            id = "dQw4w9WgXcQ",
+            title = "Let Her Go",
+            artist = "Passenger",
+            thumbnail = "https://example.com/art.jpg",
+            durationSeconds = 252,
+        )
+
+        val payload = Presence.buildActivityJson(
+            track = track,
+            positionSeconds = 10.0,
+            platform = Presence.Platform.YtMusic,
+            showArtwork = true,
+            showLink = true,
+            nowMs = 1_000_000L,
+        )
+
+        assertEquals(2, payload["type"]?.jsonPrimitive?.int)
+        assertEquals("Pookify", payload["name"]?.jsonPrimitive?.content)
+        assertEquals(2, payload["status_display_type"]?.jsonPrimitive?.int)
+        assertEquals("https://music.youtube.com/watch?v=dQw4w9WgXcQ", payload["details_url"]?.jsonPrimitive?.content)
+        assertEquals("https://music.youtube.com/search?q=Passenger", payload["state_url"]?.jsonPrimitive?.content)
+
+        val assets = payload["assets"]!!.jsonObject
+        assertEquals("https://music.youtube.com/watch?v=dQw4w9WgXcQ", assets["large_url"]?.jsonPrimitive?.content)
+
+        val btn = payload["buttons"]!!.jsonArray.first().jsonObject
+        assertEquals("Listen on YouTube Music", btn["label"]?.jsonPrimitive?.content)
+        assertEquals("https://music.youtube.com/watch?v=dQw4w9WgXcQ", btn["url"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `uses resolved Apple Music URL when Apple Music platform is selected`() {
+        val track = Track(
+            id = "abc123",
+            title = "Let Her Go",
+            artist = "Passenger",
+            thumbnail = null,
+            durationSeconds = 252,
+        )
+
+        val payload = Presence.buildActivityJson(
+            track = track,
+            positionSeconds = 0.0,
+            platform = Presence.Platform.AppleMusic,
+            showArtwork = true,
+            showLink = true,
+            appleMusicUrl = "https://music.apple.com/us/album/let-her-go/123?i=456",
+        )
+
+        assertEquals(
+            "https://music.apple.com/us/album/let-her-go/123?i=456",
+            payload["details_url"]?.jsonPrimitive?.content,
+        )
+        assertEquals(
+            "https://music.apple.com/search?term=Passenger",
+            payload["state_url"]?.jsonPrimitive?.content,
+        )
+        assertEquals(
+            "https://music.apple.com/us/album/let-her-go/123?i=456",
+            payload["assets"]!!.jsonObject["large_url"]?.jsonPrimitive?.content,
+        )
+        assertEquals(
+            "Listen on Apple Music",
+            payload["buttons"]!!.jsonArray.first().jsonObject["label"]?.jsonPrimitive?.content,
+        )
+    }
+}

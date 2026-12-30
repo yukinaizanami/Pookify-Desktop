@@ -162,7 +162,7 @@ compose.desktop {
             // package with the same one is not an upgrade — apt looks at it,
             // sees the version already installed and does nothing, which reads
             // as the fix not working.
-            packageVersion = "1.6.9"
+            packageVersion = "1.7.0"
 
             // Parts of the runtime the packaged copy would otherwise leave out.
             //
