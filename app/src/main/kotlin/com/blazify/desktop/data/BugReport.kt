@@ -23,9 +23,8 @@ import java.util.Locale
  * program exists not to do, even when the facts are dull.
  */
 object BugReport {
-    private const val OWNER = "rajendra7169"
-    private const val REPO = "blazify-desktop"
-    private const val EMAIL = "rajendrapandey199971@gmail.com"
+    private const val OWNER = "yukinaizanami"
+    private const val REPO = "Pookify-Desktop"
 
     /** Everything that would otherwise be the first three questions of a reply. */
     fun details(): String =
@@ -67,7 +66,7 @@ object BugReport {
     fun openEmail() {
         val subject = encode("Pookify ${Updates.RUNNING}: ")
         val body = encode(body())
-        Browse.mail("mailto:$EMAIL?subject=$subject&body=$body")
+        Browse.mail("mailto:?subject=$subject&body=$body")
     }
 
     /** For anyone with neither a mail client nor an account. */

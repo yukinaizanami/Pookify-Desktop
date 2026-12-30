@@ -470,9 +470,6 @@ fun SettingsScreen() {
                                 color = Blz.muted, fontSize = 11.5.sp, lineHeight = 17.sp,
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                // Email first: it is the only one that asks nothing
-                                // of somebody who just wants to say it is broken.
-                                Button("Send an email", BugReport::openEmail)
                                 Button("Open the tracker", BugReport::openTracker)
                                 Button("Copy the details", BugReport::copyDetails)
                             }

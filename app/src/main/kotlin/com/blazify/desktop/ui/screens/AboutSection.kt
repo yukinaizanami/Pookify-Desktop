@@ -54,7 +54,6 @@ private const val WEBSITE = "https://kinioto-anime.com/en/"
 private const val GITHUB = "https://github.com/yukinaizanami"
 private const val COFFEE = "https://buymeacoffee.com/yukinaizanami"
 private const val INSTAGRAM = "https://www.instagram.com/yukinaizanami"
-private const val AVATAR = "icons/blazify.png"
 
 /**
  * Who made this.
@@ -68,8 +67,6 @@ private const val AVATAR = "icons/blazify.png"
 fun AboutSection(
     section: @Composable (String, (() -> Unit)?, @Composable () -> Unit) -> Unit,
 ) {
-    var coffee by remember { mutableStateOf(false) }
-
     section("About Pookify", null) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(
@@ -115,105 +112,6 @@ fun AboutSection(
                 color = Blz.dim, fontSize = 12.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
-        }
-    }
-
-    if (coffee) CoffeeDialog { coffee = false }
-}
-
-/**
- * The code to scan, at a size a phone camera can actually read.
- *
- * Drawn on white whatever the theme is doing. A QR code inverted for a dark
- * background is a QR code that half the scanners in the world will refuse, and
- * a support button that doesn't work is worse than none.
- */
-@Composable
-private fun CoffeeDialog(onDismiss: () -> Unit) {
-    val code = remember {
-        runCatching { useResource("coffee_qr.png") { loadImageBitmap(it) } }.getOrNull()
-    }
-
-    Box(
-        Modifier.fillMaxSize().background(Blaze.Scrim).clickable(onClick = onDismiss),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .width(340.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Blz.bar)
-                .clickable(enabled = false) {}
-                .padding(26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                "Buy me a coffee", color = Blz.ink, fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "Scan the code to support Pookify",
-                color = Blz.muted, fontSize = 12.5.sp,
-            )
-            code?.let {
-                Box(
-                    Modifier
-                        .size(232.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(androidx.compose.ui.graphics.Color.White)
-                        .padding(10.dp),
-                ) {
-                    Image(it, "Support QR code", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                }
-            }
-            Wide("Close", null, onClick = onDismiss)
-        }
-    }
-}
-
-/** The other apps I make, each opening its repository. */
-private class OtherApp(val name: String, val line: String, val icon: String, val url: String)
-
-private val otherApps = listOf(
-    OtherApp("Blazix", "Videos with no ads, offline and in a popup", "apps/blazix.png", "https://github.com/rajendra7169/blazix"),
-    OtherApp("Blazbuds", "Control your wireless earbuds", "apps/blazbuds.png", "https://github.com/rajendra7169/blazbuds"),
-    OtherApp("Fitevo", "Fitness, food and workouts with AI", "apps/fitevo.png", "https://github.com/rajendra7169/fitevo"),
-)
-
-@Composable
-private fun MoreApps() {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("More apps by me", color = Blz.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            otherApps.forEach { app -> AppTile(app, Modifier.weight(1f)) }
-        }
-    }
-}
-
-@Composable
-private fun AppTile(app: OtherApp, modifier: Modifier = Modifier) {
-    val (source, hovered) = rememberHovered()
-    // Small pictures, read once; the corners are part of the picture.
-    val picture = remember(app.icon) {
-        runCatching { useResource(app.icon) { loadImageBitmap(it) } }.getOrNull()
-    }
-    Row(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Blz.surfaceHigh)
-            .hoverBackground(Blz.hover, hovered, source)
-            .clickable { Browse.open(app.url) }
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (picture != null) {
-            Image(picture, app.name, Modifier.size(40.dp), contentScale = ContentScale.Fit)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(app.name, color = Blz.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(app.line, color = Blz.muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2)
         }
     }
 }

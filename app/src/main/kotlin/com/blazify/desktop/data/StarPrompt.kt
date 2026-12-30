@@ -29,7 +29,7 @@ import java.io.File
  * mind.
  */
 object StarPrompt {
-    const val REPO = "https://github.com/rajendra7169/blazify-desktop"
+    const val REPO = "https://github.com/yukinaizanami/Pookify-Desktop"
 
     private const val HOURS_BEFORE_FIRST_ASK = 24L
     private const val DAYS_BETWEEN_ASKS = 7L

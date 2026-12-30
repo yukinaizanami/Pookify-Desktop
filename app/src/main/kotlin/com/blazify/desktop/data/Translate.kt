@@ -226,7 +226,7 @@ object Translate {
             contentType(ContentType.Application.Json)
             header("Authorization", "Bearer $apiKey")
             // OpenRouter asks callers to say who they are.
-            header("HTTP-Referer", "https://github.com/rajendra7169/blazify-desktop")
+            header("HTTP-Referer", "https://github.com/yukinaizanami/Pookify-Desktop")
             header("X-Title", "Pookify")
             setBody(body.toString())
         }.bodyAsText()

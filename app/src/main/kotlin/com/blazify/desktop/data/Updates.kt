@@ -44,11 +44,11 @@ import java.net.URI
 object Updates {
 
     /** Where releases are published. */
-    private const val OWNER = "rajendra7169"
-    private const val REPO = "blazify-desktop"
+    private const val OWNER = "yukinaizanami"
+    private const val REPO = "Pookify-Desktop"
 
-    /** Blazify's own description of the newest version, kept beside its website. */
-    private const val MANIFEST = "https://rajendrapandey.info.np/blazify/desktop.json"
+    /** Optional override manifest URL for local testing. */
+    private const val MANIFEST = ""
 
     /** What this build calls itself. Kept beside the packaging version. */
     const val RUNNING = "1.4.1"
@@ -173,9 +173,11 @@ object Updates {
 
     /** True when the site answered with a release, false when with none, null when not at all. */
     private suspend fun fromManifest(): Boolean? {
+        val url = System.getenv("BLAZIFY_UPDATE_MANIFEST")?.takeIf { it.isNotBlank() } ?: MANIFEST
+        if (url.isBlank()) return null
         val body = runCatching {
             // BLAZIFY_UPDATE_MANIFEST points a test build at an update file of its own.
-            client.get(System.getenv("BLAZIFY_UPDATE_MANIFEST") ?: MANIFEST) { header("User-Agent", "Blazify") }
+            client.get(url) { header("User-Agent", "Pookify") }
                 .takeIf { it.status.value == 200 }?.bodyAsText()
         }.getOrNull() ?: return null
         val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
