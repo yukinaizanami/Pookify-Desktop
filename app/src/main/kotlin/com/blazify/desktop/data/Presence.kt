@@ -55,6 +55,7 @@ object Presence {
 
     /** Target platform for Discord clickable links and listen button. */
     enum class Platform(val id: String, val label: String, val buttonLabel: String) {
+        Pookify("pookify", "Play on Pookify", "Play on Pookify"),
         YtMusic("ytmusic", "YouTube Music", "Listen on YouTube Music"),
         Spotify("spotify", "Spotify", "Listen on Spotify"),
         Both("both", "YouTube Music + Spotify", "Listen on YouTube Music"),
@@ -63,7 +64,7 @@ object Presence {
 
         companion object {
             fun fromId(id: String?): Platform =
-                entries.firstOrNull { it.id == id?.trim()?.lowercase() } ?: YtMusic
+                entries.firstOrNull { it.id == id?.trim()?.lowercase() } ?: Pookify
         }
     }
 
@@ -567,7 +568,15 @@ object Presence {
             "https://music.youtube.com/search?q=$encodedQuery"
         }
         val spotifySearch = spotifyUrlFor(track)
+        val encodedTitle = URLEncoder.encode(track.title.trim(), Charsets.UTF_8.name())
+        val encodedArtistParam = URLEncoder.encode(track.artist.trim(), Charsets.UTF_8.name())
+        val pookifyPlayUrl = if (!LocalMusic.isLocal(track.id) && track.id.isNotBlank() && track.stream == null) {
+            "https://yukinaizanami.github.io/pookify/play.html?v=${track.id}&t=$encodedTitle&a=$encodedArtistParam"
+        } else {
+            "https://yukinaizanami.github.io/pookify/play.html?q=$encodedQuery&t=$encodedTitle&a=$encodedArtistParam"
+        }
         val primaryTargetUrl = when (platform) {
+            Platform.Pookify -> pookifyPlayUrl
             Platform.Spotify -> spotifySearch
             Platform.AppleMusic -> appleMusicUrl?.takeIf { it.startsWith("https://") }
                 ?: "https://music.apple.com/search?term=$encodedQuery"
@@ -576,7 +585,7 @@ object Presence {
         val artistTargetUrl = when (platform) {
             Platform.Spotify -> spotifySearchUrl(track.artist, "")
             Platform.AppleMusic -> "https://music.apple.com/search?term=$encodedArtist"
-            Platform.YtMusic, Platform.Both -> "https://music.youtube.com/search?q=$encodedArtist"
+            Platform.Pookify, Platform.YtMusic, Platform.Both -> "https://music.youtube.com/search?q=$encodedArtist"
         }
 
         return buildJsonObject {
@@ -627,6 +636,13 @@ object Presence {
                                 buildJsonObject {
                                     put("label", "Listen on Spotify")
                                     put("url", spotifySearch)
+                                },
+                            )
+                        } else if (platform == Platform.Pookify) {
+                            add(
+                                buildJsonObject {
+                                    put("label", "Get Pookify")
+                                    put("url", "https://github.com/yukinaizanami/Pookify")
                                 },
                             )
                         }

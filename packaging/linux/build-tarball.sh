@@ -75,6 +75,7 @@ Comment=Pookify music player
 Exec=$HERE/pookify %U
 Icon=$ICON_DIR/pookify.png
 Categories=Audio;AudioVideo;Player;
+MimeType=x-scheme-handler/pookify;
 Terminal=false
 StartupWMClass=com-blazify-desktop-MainKt
 DESKTOP

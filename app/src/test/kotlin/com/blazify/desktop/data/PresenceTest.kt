@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Blazify Project (C) 2026
@@ -114,5 +115,31 @@ class PresenceTest {
         Presence.rememberSpotifyTrack("otherTestId_$nonce", "4PTG3Z6ehGkBFwjybzWkR8", "Test Uncached Song $nonce", "Test Artist")
         assertEquals("4PTG3Z6ehGkBFwjybzWkR8", Presence.cachedSpotifyId(track))
         assertEquals("https://open.spotify.com/track/4PTG3Z6ehGkBFwjybzWkR8", Presence.spotifyUrlFor(track))
+    }
+
+    @Test
+    fun `builds Play on Pookify button with smart redirect and GitHub fallback button`() {
+        val track = Track(
+            id = "dQw4w9WgXcQ",
+            title = "Never Gonna Give You Up",
+            artist = "Rick Astley",
+            thumbnail = "https://example.com/art.jpg",
+            durationSeconds = 213,
+        )
+
+        val payload = Presence.buildActivityJson(
+            track = track,
+            positionSeconds = 10.0,
+            playing = true,
+            platform = Presence.Platform.Pookify,
+        )
+
+        val buttons = payload["buttons"]!!.jsonArray
+        assertEquals(2, buttons.size)
+        assertEquals("Play on Pookify", buttons[0].jsonObject["label"]?.jsonPrimitive?.content)
+        val playUrl = buttons[0].jsonObject["url"]?.jsonPrimitive?.content.orEmpty()
+        assertTrue(playUrl.startsWith("https://yukinaizanami.github.io/pookify/play.html?v=dQw4w9WgXcQ"))
+        assertEquals("Get Pookify", buttons[1].jsonObject["label"]?.jsonPrimitive?.content)
+        assertEquals("https://github.com/yukinaizanami/Pookify", buttons[1].jsonObject["url"]?.jsonPrimitive?.content)
     }
 }

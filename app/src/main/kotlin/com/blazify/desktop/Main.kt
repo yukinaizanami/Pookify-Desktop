@@ -17,11 +17,13 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.rememberWindowState
 import com.blazify.desktop.data.Account
+import com.blazify.desktop.data.Catalogue
 import com.blazify.desktop.data.Library
 import com.blazify.desktop.data.MediaKeys
 import com.blazify.desktop.data.Offline
 import com.blazify.desktop.data.Panel
 import com.blazify.desktop.data.Paxsenix
+import com.blazify.desktop.data.Track
 import com.blazify.desktop.ui.TitleBar
 import com.blazify.desktop.ui.AppShell
 import com.blazify.desktop.ui.Blaze
@@ -37,7 +39,7 @@ import com.blazify.desktop.ui.WindowMode
  * Licensed under GPL-3.0
  */
 
-fun main() {
+fun main(args: Array<String>) {
     // Before the window, so the very first fetch already knows whose it is.
     Account.restore()
     // Apple's key takes a while to read and everything else waits on it. Read
@@ -54,9 +56,55 @@ fun main() {
     Library.warm()
     // Put back the queue the window closed on, paused where it stopped.
     PlayerState.restore()
+    // Play any song opened via pookify://play deep-link from Discord / browser.
+    launchPlayLinkIfPresent(args)
     // A kill, a crash or a power cut skips the close handler; this does not.
     Runtime.getRuntime().addShutdownHook(Thread { PlayerState.remember() })
     run()
+}
+
+private fun launchPlayLinkIfPresent(args: Array<String>) {
+    val raw = args.firstOrNull {
+        it.startsWith("pookify://play", ignoreCase = true) ||
+            it.startsWith("https://yukinaizanami.github.io/pookify/play", ignoreCase = true)
+    } ?: return
+    Thread({
+        runCatching {
+            val uri = java.net.URI(raw)
+            val params = uri.rawQuery.orEmpty().split('&').mapNotNull { pair ->
+                val idx = pair.indexOf('=')
+                if (idx <= 0) null
+                else {
+                    val k = java.net.URLDecoder.decode(pair.take(idx), Charsets.UTF_8.name())
+                    val v = java.net.URLDecoder.decode(pair.substring(idx + 1), Charsets.UTF_8.name())
+                    k to v
+                }
+            }.toMap()
+            val videoId = params["v"]?.trim()?.takeIf { it.length == 11 }
+            val title = params["t"]?.trim().orEmpty()
+            val artist = params["a"]?.trim().orEmpty()
+            val query = params["q"]?.trim().orEmpty().ifBlank { "$artist $title".trim() }
+            if (videoId != null) {
+                PlayerState.startRadio(
+                    Track(
+                        id = videoId,
+                        title = title.ifBlank { "Pookify Track" },
+                        artist = artist,
+                        thumbnail = null,
+                        durationSeconds = null,
+                    ),
+                )
+            } else if (query.isNotBlank()) {
+                val track = kotlinx.coroutines.runBlocking {
+                    Catalogue.search(query).getOrDefault(emptyList()).firstOrNull()
+                }
+                if (track != null) PlayerState.startRadio(track)
+            }
+        }
+    }, "pookify-deeplink").apply {
+        isDaemon = true
+        start()
+    }
 }
 
 private fun run() = application {

@@ -77,9 +77,10 @@ cat > "$DIR/pookify.desktop" <<'EOF'
 Type=Application
 Name=Pookify
 Comment=Pookify music player
-Exec=Pookify
+Exec=Pookify %u
 Icon=pookify
 Categories=Audio;AudioVideo;Player;
+MimeType=x-scheme-handler/pookify;
 Terminal=false
 StartupWMClass=com-blazify-desktop-MainKt
 EOF
