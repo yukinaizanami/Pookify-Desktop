@@ -27,7 +27,7 @@ jobs:
 
       - name: Build AppImage and Universal Linux Tarball
         env:
-          POOKIFY_VERSION: "0.0.13"
+          POOKIFY_VERSION: "0.0.14"
         run: |
           chmod +x packaging/linux/build-appimage.sh packaging/linux/build-tarball.sh
           bash packaging/linux/build-appimage.sh
@@ -83,8 +83,8 @@ jobs:
       - name: Normalize DMG filename
         run: |
           DMG=$(ls app/build/compose/binaries/main/dmg/*.dmg | head -n 1)
-          cp -f "$DMG" "app/build/compose/binaries/main/dmg/Pookify-0.0.13.dmg"
-          if [ "$(basename "$DMG")" != "Pookify-0.0.13.dmg" ]; then rm -f "$DMG"; fi
+          cp -f "$DMG" "app/build/compose/binaries/main/dmg/Pookify-0.0.14.dmg"
+          if [ "$(basename "$DMG")" != "Pookify-0.0.14.dmg" ]; then rm -f "$DMG"; fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -105,7 +105,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          if [ "$GITHUB_REF_TYPE" != "tag" ]; then TAG="v0.0.13"; fi
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then TAG="v0.0.14"; fi
           gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
             gh release create "$TAG" --repo "${{ github.repository }}" --title "Pookify Desktop $TAG" --notes "Pookify Desktop (.AppImage, .deb, .tar.gz, .exe & .dmg). GPL-3.0."
           FILES=$(find dist -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.tar.gz' -o -name '*.exe' -o -name '*.dmg' \))
