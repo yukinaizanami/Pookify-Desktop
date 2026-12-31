@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -50,6 +51,7 @@ import com.blazify.desktop.ui.rememberHovered
  * Licensed under GPL-3.0
  */
 
+private const val WEBSITE_URL = "https://yukinaizanami.github.io/"
 private const val DISCORD_URL = "https://discord.gg/jstD5Xfpen"
 private const val GITHUB = "https://github.com/yukinaizanami"
 private const val COFFEE = "https://buymeacoffee.com/yukinaizanami"
@@ -104,6 +106,7 @@ fun AboutSection(
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Social(Icons.Rounded.Language, "Website", Modifier.weight(1f)) { Browse.open(WEBSITE_URL) }
                 Social(Icons.Rounded.Forum, "Discord Support", Modifier.weight(1f)) { Browse.open(DISCORD_URL) }
                 Social(Icons.Rounded.Code, "GitHub", Modifier.weight(1f)) { Browse.open(GITHUB) }
                 Social(Icons.Rounded.PhotoCamera, "@yukinaizanami", Modifier.weight(1f)) { Browse.open(INSTAGRAM) }
@@ -112,8 +115,8 @@ fun AboutSection(
             Text(
                 "Pookify is built and maintained by Yukina Izanami — a Sakura-themed music " +
                     "player for Linux (.AppImage/.deb/.tar.gz), Windows (.exe), and macOS (.dmg).\n" +
-                    "Discord Support: discord.gg/jstD5Xfpen • Instagram: @yukinaizanami\n" +
-                    "Support: buymeacoffee.com/yukinaizanami",
+                    "Website: yukinaizanami.github.io • Discord Support: discord.gg/jstD5Xfpen\n" +
+                    "Instagram: @yukinaizanami • Support: buymeacoffee.com/yukinaizanami",
                 color = Blz.muted, fontSize = 13.sp, lineHeight = 21.sp,
             )
 

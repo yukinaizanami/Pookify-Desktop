@@ -5,7 +5,7 @@
 <h1 align="center">Pookify Desktop</h1>
 <p align="center">
   Sakura-themed open-source music player for <strong>Linux (.AppImage)</strong>, <strong>Windows (.exe)</strong> &amp; <strong>macOS (.dmg)</strong><br />
-  By <strong>Yukina Izanami</strong> · <a href="https://github.com/yukinaizanami/Pookify-Desktop">GitHub</a> · <a href="https://github.com/yukinaizanami/Pookify-Desktop/releases">Releases</a> · <a href="https://www.instagram.com/yukinaizanami">@yukinaizanami</a> · <a href="https://kinioto-anime.com/en/">kinioto-anime.com/en/</a> · <a href="https://buymeacoffee.com/yukinaizanami">Buy Me a Coffee</a>
+  By <strong>Yukina Izanami</strong> · <a href="https://yukinaizanami.github.io/">Website</a> · <a href="https://github.com/yukinaizanami/Pookify-Desktop">GitHub</a> · <a href="https://github.com/yukinaizanami/Pookify-Desktop/releases">Releases</a> · <a href="https://www.instagram.com/yukinaizanami">@yukinaizanami</a> · <a href="https://buymeacoffee.com/yukinaizanami">Buy Me a Coffee</a>
 </p>
 
 ---
@@ -55,7 +55,7 @@ bash packaging/linux/build-appimage.sh
 - **GitHub:** [yukinaizanami/Pookify-Desktop](https://github.com/yukinaizanami/Pookify-Desktop)
 - **Releases:** [Download Linux, Windows & macOS](https://github.com/yukinaizanami/Pookify-Desktop/releases)
 - **Instagram:** [@yukinaizanami](https://www.instagram.com/yukinaizanami)
-- **Website:** [kinioto-anime.com/en/](https://kinioto-anime.com/en/)
+- **Website:** [yukinaizanami.github.io](https://yukinaizanami.github.io/)
 - **Buy Me a Coffee:** [buymeacoffee.com/yukinaizanami](https://buymeacoffee.com/yukinaizanami)
 
 ---
