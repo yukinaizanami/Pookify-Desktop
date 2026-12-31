@@ -52,8 +52,16 @@ object Equaliser {
     var preamp by mutableStateOf(store.getFloat("preamp", 0f))
         private set
 
+    var bassDb by mutableStateOf(store.getFloat("bassDb", 0f))
+        private set
+
+    var trebleDb by mutableStateOf(store.getFloat("trebleDb", 0f))
+        private set
+
     var headroomGuard by mutableStateOf(store.getBoolean("headroomGuard", true))
         private set
+
+    const val TONE_RANGE = 12f
 
     var clarityProfileId by mutableStateOf<String?>(store.get("clarityProfile", "").ifBlank { null })
         private set
@@ -159,11 +167,32 @@ object Equaliser {
         if (on) apply()
     }
 
+    fun changeBass(value: Float) {
+        bassDb = value.coerceIn(-TONE_RANGE, TONE_RANGE)
+        runCatching { store.putFloat("bassDb", bassDb) }
+        if (!on && bassDb != 0f) setEnabled(true) else if (on) apply()
+    }
+
+    fun changeTreble(value: Float) {
+        trebleDb = value.coerceIn(-TONE_RANGE, TONE_RANGE)
+        runCatching { store.putFloat("trebleDb", trebleDb) }
+        if (!on && trebleDb != 0f) setEnabled(true) else if (on) apply()
+    }
+
     fun flatten() {
         gains = List(bands.size) { 0f }
         preamp = 0f
+        bassDb = 0f
+        trebleDb = 0f
         preset = null
-        runCatching { store.remove("preset") }
+        clarityProfileId = null
+        runCatching {
+            store.remove("preset")
+            store.put("clarityProfile", "")
+            store.putFloat("preamp", 0f)
+            store.putFloat("bassDb", 0f)
+            store.putFloat("trebleDb", 0f)
+        }
         saveGains()
         if (on) apply()
     }
@@ -182,10 +211,14 @@ object Equaliser {
         if (profile.id == "reference") {
             preset = null
             preamp = 0f
+            bassDb = 0f
+            trebleDb = 0f
             gains = List(bands.size.coerceAtLeast(10)) { 0f }
             runCatching {
                 store.put("preset", "")
                 store.putFloat("preamp", 0f)
+                store.putFloat("bassDb", 0f)
+                store.putFloat("trebleDb", 0f)
                 saveGains()
             }
             setEnabled(false)
@@ -209,8 +242,29 @@ object Equaliser {
     /** Effective preamp sent to LibVLC (auto-attenuated when [headroomGuard] is ON). */
     fun appliedPreamp(): Float {
         if (!headroomGuard || !on) return preamp
-        val peakBoost = gains.maxOrNull()?.coerceAtLeast(0f) ?: 0f
+        val effectiveGains = effectiveBandGains()
+        val peakBoost = effectiveGains.maxOrNull()?.coerceAtLeast(0f) ?: 0f
         return minOf(preamp, -peakBoost).coerceIn(-RANGE, RANGE)
+    }
+
+    private fun effectiveBandGains(): List<Float> {
+        if (gains.isEmpty()) return emptyList()
+        val n = gains.size
+        return gains.mapIndexed { idx, base ->
+            val lowWeight = when {
+                idx == 0 -> 1.0f
+                idx == 1 -> 0.7f
+                idx == 2 -> 0.35f
+                else -> 0f
+            }
+            val highWeight = when {
+                idx >= n - 1 -> 1.0f
+                idx == n - 2 -> 0.7f
+                idx == n - 3 -> 0.35f
+                else -> 0f
+            }
+            (base + bassDb * lowWeight + trebleDb * highWeight).coerceIn(-RANGE, RANGE)
+        }
     }
 
     /** Push the current curve at the player, or detach it. */
@@ -223,7 +277,9 @@ object Equaliser {
             val api = AudioEngine.equalizerApi() ?: return
             val curve = api.newEqualizer() ?: return
             curve.setPreamp(appliedPreamp())
-            gains.forEachIndexed { at, gain -> if (at < curve.bandCount()) curve.setAmp(at, gain) }
+            effectiveBandGains().forEachIndexed { at, gain ->
+                if (at < curve.bandCount()) curve.setAmp(at, gain)
+            }
             AudioEngine.applyEqualizer(curve)
         }
     }

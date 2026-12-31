@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.blazify.desktop.PlayerState
 import com.blazify.desktop.audio.AudioEngine
 import com.blazify.desktop.audio.AudioFidelity
+import com.blazify.desktop.data.Browse
 import com.blazify.desktop.data.Listening
 import com.blazify.desktop.data.SponsorBlock
 import com.blazify.desktop.ui.Blaze
@@ -97,6 +98,95 @@ fun ListeningSettingsSection(
 
     SkippingSettingsSection(section)
     DacOutputSettingsSection(section)
+    FidelityAndFlacSection(section)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FidelityAndFlacSection(
+    section: @Composable (String, (() -> Unit)?, @Composable () -> Unit) -> Unit,
+) {
+    val report = AudioFidelity.report
+    val sp = remember(
+        AudioEngine.liveCodec,
+        AudioEngine.liveSampleRateHz,
+        AudioEngine.activeOutputLabel,
+        report,
+    ) {
+        AudioFidelity.evaluateSignalPath()
+    }
+
+    section("Fidelity & SP Score", null) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Blz.surfaceHigh)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text("FIDELITY SCORE", color = Blz.dim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (report != null) "${report.score}/100 • ${report.tier}" else "Play a song to measure",
+                        color = Blaze.Amber,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (report != null) {
+                        Text(report.summaryChips.joinToString(" • "), color = Blz.muted, fontSize = 11.sp)
+                    }
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Blz.surfaceHigh)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text("SP SCORE (SIGNAL PATH)", color = Blz.dim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "${sp.spScore}/100 • ${sp.tier}",
+                        color = if (sp.clipRisk) Blaze.Ember else Blz.ink,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(sp.pipelineStage, color = Blz.muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+
+    section("Legal Hi-Res FLAC Sources", null) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Drop purchased or Creative Commons FLAC files into your Local Music folder for lossless playback.",
+                color = Blz.dim, fontSize = 12.sp, lineHeight = 18.sp,
+            )
+            AudioFidelity.LEGAL_FLAC_SOURCES.forEach { src ->
+                val (hoverSrc, hovered) = rememberHovered()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Blz.surfaceHigh)
+                        .hoverBackground(Blz.hover, hovered, hoverSrc)
+                        .clickable { Browse.open(src.url) }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(src.name, color = Blz.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(src.description, color = Blz.dim, fontSize = 11.sp)
+                    }
+                    Text("Open ↗", color = Blaze.Amber, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
 }
 
 /**

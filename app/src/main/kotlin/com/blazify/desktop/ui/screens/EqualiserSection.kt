@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import com.blazify.desktop.Typing
+import com.blazify.desktop.audio.AudioFidelity
 import com.blazify.desktop.audio.AutoEq
 import com.blazify.desktop.audio.CustomCurve
 import com.blazify.desktop.audio.Equaliser
@@ -97,6 +98,17 @@ fun EqualiserSection(
                 }
             }
 
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Clarity profiles", color = Blz.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AudioFidelity.CLARITY_PROFILES.forEach { profile ->
+                        Chip(profile.label, Equaliser.clarityProfileId == profile.id) {
+                            Equaliser.applyClarityProfile(profile)
+                        }
+                    }
+                }
+            }
+
             Row(
                 Modifier.fillMaxWidth().height(160.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -118,15 +130,50 @@ fun EqualiserSection(
             }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Level", color = Blz.muted, fontSize = 12.sp, modifier = Modifier.width(44.dp))
+                Text("Level", color = Blz.muted, fontSize = 12.sp, modifier = Modifier.width(56.dp))
                 Box(Modifier.weight(1f)) {
-                    Slider(Equaliser.preamp, Equaliser.on) { Equaliser.changePreamp(it) }
+                    Slider(Equaliser.preamp, Equaliser.RANGE, Equaliser.on) { Equaliser.changePreamp(it) }
                 }
                 Text(
                     "%+.0f dB".format(Equaliser.preamp),
                     color = Blz.dim, fontSize = 11.sp,
                     modifier = Modifier.width(56.dp).padding(start = 10.dp),
                 )
+            }
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Bass", color = Blz.muted, fontSize = 12.sp, modifier = Modifier.width(56.dp))
+                Box(Modifier.weight(1f)) {
+                    Slider(Equaliser.bassDb, Equaliser.TONE_RANGE, true) { Equaliser.changeBass(it) }
+                }
+                Text(
+                    "%+.0f dB".format(Equaliser.bassDb),
+                    color = Blz.dim, fontSize = 11.sp,
+                    modifier = Modifier.width(56.dp).padding(start = 10.dp),
+                )
+            }
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Treble", color = Blz.muted, fontSize = 12.sp, modifier = Modifier.width(56.dp))
+                Box(Modifier.weight(1f)) {
+                    Slider(Equaliser.trebleDb, Equaliser.TONE_RANGE, true) { Equaliser.changeTreble(it) }
+                }
+                Text(
+                    "%+.0f dB".format(Equaliser.trebleDb),
+                    color = Blz.dim, fontSize = 11.sp,
+                    modifier = Modifier.width(56.dp).padding(start = 10.dp),
+                )
+            }
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Headroom Guard (anti-clipping)", color = Blz.ink, fontSize = 13.sp)
+                    Text(
+                        "Effective preamp: %+.1f dB".format(Equaliser.appliedPreamp()),
+                        color = Blz.dim, fontSize = 11.sp,
+                    )
+                }
+                Toggle(Equaliser.headroomGuard) { Equaliser.setHeadroomGuard(it) }
             }
 
             Chip("Flatten", false) { Equaliser.flatten() }
@@ -324,13 +371,13 @@ private fun Fader(
 }
 
 @Composable
-private fun Slider(value: Float, enabled: Boolean, onChange: (Float) -> Unit) {
+private fun Slider(value: Float, range: Float, enabled: Boolean, onChange: (Float) -> Unit) {
     var width by remember { mutableStateOf(1) }
-    val fraction = ((value + Equaliser.RANGE) / (Equaliser.RANGE * 2)).coerceIn(0f, 1f)
+    val fraction = ((value + range) / (range * 2)).coerceIn(0f, 1f)
 
     fun fromX(x: Float) {
         val portion = (x / width).coerceIn(0f, 1f)
-        onChange(portion * Equaliser.RANGE * 2 - Equaliser.RANGE)
+        onChange(portion * range * 2 - range)
     }
 
     Box(

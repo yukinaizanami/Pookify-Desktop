@@ -452,8 +452,18 @@ fun SettingsScreen() {
                     item {
                         Section("About") {
                             Line("Pookify", "Version ${Updates.RUNNING}")
-                            Line("A music player", "for Linux and Windows")
+                            Line("A music player", "for Linux, Windows and macOS")
                             Button("Show the welcome again", Welcome::showAgain)
+                        }
+                    }
+
+                    item {
+                        Section("What's New in v${Updates.RUNNING}") {
+                            Line("Smart Song & Rhythm Recognition", "In-device loopback, External Mic, Music / Rhythm / Both + History")
+                            Line("Poweramp Audio Controls", "Clarity profiles, Bass & Treble knobs, Headroom Guard, AutoEQ")
+                            Line("Fidelity & SP Score", "USB / Hi-Res DAC detection, Signal Path telemetry & Legal FLAC sources")
+                            Line("Spotify & Discord Integration", "Multi-source Spotify ID cache, Open on Spotify & Discord pause toggle")
+                            Line("Sakura Theme Engine", "Auto cover-art palette or live manual HEX color lock")
                         }
                     }
 

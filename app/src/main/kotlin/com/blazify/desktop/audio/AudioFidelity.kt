@@ -320,10 +320,13 @@ object AudioFidelity {
         outputModule: String = AudioEngine.activeOutputModule ?: "",
         outputDeviceLabel: String = AudioEngine.activeOutputLabel,
     ): SignalPathReport {
-        val hasEqActive = eqEnabled && (bandGains.any { abs(it) > 0.05f } || abs(preampDb) > 0.05f)
+        val hasToneActive = eqEnabled && (abs(Equaliser.bassDb) > 0.05f || abs(Equaliser.trebleDb) > 0.05f)
+        val hasEqActive = (eqEnabled && (bandGains.any { abs(it) > 0.05f } || abs(preampDb) > 0.05f)) || hasToneActive
         val bitExact = !hasEqActive && !Levelling.on
 
-        val peakBoost = if (eqEnabled) (bandGains.maxOrNull()?.coerceAtLeast(0f) ?: 0f) else 0f
+        val peakEqBoost = if (eqEnabled) (bandGains.maxOrNull()?.coerceAtLeast(0f) ?: 0f) else 0f
+        val peakToneBoost = if (eqEnabled) max(Equaliser.bassDb.coerceAtLeast(0f), Equaliser.trebleDb.coerceAtLeast(0f)) else 0f
+        val peakBoost = peakEqBoost + peakToneBoost
         val clipRisk = eqEnabled && !headroomGuard && (peakBoost + preampDb > 0.5f)
 
         val notes = mutableListOf<String>()
