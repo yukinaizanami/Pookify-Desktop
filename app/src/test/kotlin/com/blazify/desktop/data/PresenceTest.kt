@@ -82,4 +82,32 @@ class PresenceTest {
             payload["buttons"]!!.jsonArray.first().jsonObject["label"]?.jsonPrimitive?.content,
         )
     }
+
+    @Test
+    fun `builds clean Both YouTube Music and Spotify buttons and paused state`() {
+        val track = Track(
+            id = "dQw4w9WgXcQ",
+            title = "Never Gonna Give You Up (Official Video)",
+            artist = "Rick Astley",
+            thumbnail = "https://example.com/art.jpg",
+            durationSeconds = 213,
+        )
+
+        val payload = Presence.buildActivityJson(
+            track = track,
+            positionSeconds = 12.0,
+            playing = false,
+            platform = Presence.Platform.Both,
+            showArtwork = true,
+            showLink = true,
+        )
+
+        assertEquals("Paused • Rick Astley", payload["state"]?.jsonPrimitive?.content)
+        val buttons = payload["buttons"]!!.jsonArray
+        assertEquals(2, buttons.size)
+        assertEquals("Listen on YouTube Music", buttons[0].jsonObject["label"]?.jsonPrimitive?.content)
+        assertEquals("Listen on Spotify", buttons[1].jsonObject["label"]?.jsonPrimitive?.content)
+        val spUrl = buttons[1].jsonObject["url"]?.jsonPrimitive?.content.orEmpty()
+        assertEquals("https://open.spotify.com/search/Rick%20Astley%20Never%20Gonna%20Give%20You%20Up", spUrl)
+    }
 }

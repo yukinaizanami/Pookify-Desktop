@@ -49,6 +49,7 @@ object Presence {
     enum class Platform(val id: String, val label: String, val buttonLabel: String) {
         YtMusic("ytmusic", "YouTube Music", "Listen on YouTube Music"),
         Spotify("spotify", "Spotify", "Listen on Spotify"),
+        Both("both", "YouTube Music + Spotify", "Listen on YouTube Music"),
         AppleMusic("applemusic", "Apple Music", "Listen on Apple Music"),
         ;
 
@@ -62,6 +63,8 @@ object Presence {
     private val store = File(Store.folder, "presence")
     private val json = Json { ignoreUnknownKeys = true }
     private val appleMusicCache = ConcurrentHashMap<String, String>()
+    private val JUNK_SUFFIX =
+        Regex("""\s*(?:\[(?:[^\[\]]*(?:lyrics?|official|video|audio|hd|4k|hq|mv|x)[^\[\]]*)]|\((?:[^()]*(?:lyrics?|official|video|audio|visualizer|hd|4k|hq|mv)[^()]*)\))""", RegexOption.IGNORE_CASE)
 
     /**
      * The application this presence belongs to.
@@ -88,6 +91,10 @@ object Presence {
     var platform by mutableStateOf(Platform.YtMusic)
         private set
 
+    /** Whether to keep showing Paused status instead of clearing when paused. */
+    var showWhenPaused by mutableStateOf(false)
+        private set
+
     var connected by mutableStateOf(false)
         private set
     var trouble by mutableStateOf<String?>(null)
@@ -111,6 +118,7 @@ object Presence {
             showArtwork = lines.getOrNull(2) != "false"
             showLink = lines.getOrNull(3) != "false"
             platform = Platform.fromId(lines.getOrNull(4))
+            showWhenPaused = lines.getOrNull(5) == "true"
         }
         if (enabled) scope.launch { open() }
     }
@@ -124,6 +132,7 @@ object Presence {
                     showArtwork.toString(),
                     showLink.toString(),
                     platform.id,
+                    showWhenPaused.toString(),
                 ).joinToString("\n"),
             )
         }
@@ -168,6 +177,18 @@ object Presence {
         platform = value
         save()
         refreshCurrent()
+    }
+
+    fun chooseShowWhenPaused(value: Boolean) {
+        showWhenPaused = value
+        save()
+        if (!value && !lastPlaying) {
+            scope.launch {
+                if (connected) send(buildJsonObject { put("pid", handle()) })
+            }
+        } else {
+            refreshCurrent()
+        }
     }
 
     private fun refreshCurrent() {
@@ -298,23 +319,22 @@ object Presence {
         scope.launch {
             if (!connected && !open()) return@launch
 
-            if (track == null || !playing) {
+            if (track == null || (!playing && !showWhenPaused)) {
                 send(buildJsonObject { put("pid", handle()) })
                 return@launch
             }
 
-            val appleMusicUrl = if (platform == Platform.AppleMusic) {
-                resolveAppleMusicUrl(track)
-            } else {
-                null
-            }
+            // Send immediately with artwork so Discord renders without network delay;
+            // if Apple Music exact link resolves right after, quietly refresh once.
+            val cachedApple = appleMusicCache[track.id]
             val activity = buildActivityJson(
                 track = track,
                 positionSeconds = positionSeconds,
+                playing = playing,
                 platform = platform,
                 showArtwork = showArtwork,
                 showLink = showLink,
-                appleMusicUrl = appleMusicUrl,
+                appleMusicUrl = cachedApple,
             )
 
             send(
@@ -323,7 +343,39 @@ object Presence {
                     put("activity", activity)
                 },
             )
+
+            if (platform == Platform.AppleMusic && cachedApple == null && playing) {
+                val resolvedApple = resolveAppleMusicUrl(track)
+                if (resolvedApple != null && lastTrack?.id == track.id && lastPlaying) {
+                    val refreshed = buildActivityJson(
+                        track = track,
+                        positionSeconds = positionSeconds + ((System.currentTimeMillis() - lastUpdatedAtMs) / 1000.0),
+                        playing = true,
+                        platform = platform,
+                        showArtwork = showArtwork,
+                        showLink = showLink,
+                        appleMusicUrl = resolvedApple,
+                    )
+                    send(
+                        buildJsonObject {
+                            put("pid", handle())
+                            put("activity", refreshed)
+                        },
+                    )
+                }
+            }
         }
+    }
+
+    private fun cleanSpotifyQuery(artist: String, title: String): String {
+        val cleanArtist = artist.replace(Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE), "").trim()
+        val cleanTitle = title.replace(JUNK_SUFFIX, "").trim()
+        return "$cleanArtist $cleanTitle".trim().ifEmpty { title.ifBlank { cleanArtist } }
+    }
+
+    private fun spotifySearchUrl(artist: String, title: String): String {
+        val encodedPath = URLEncoder.encode(cleanSpotifyQuery(artist, title), Charsets.UTF_8.name()).replace("+", "%20")
+        return "https://open.spotify.com/search/$encodedPath"
     }
 
     /**
@@ -334,15 +386,17 @@ object Presence {
     internal fun buildActivityJson(
         track: Track,
         positionSeconds: Double,
+        playing: Boolean = true,
         platform: Platform = Platform.YtMusic,
         showArtwork: Boolean = true,
         showLink: Boolean = true,
         appleMusicUrl: String? = null,
         nowMs: Long = System.currentTimeMillis(),
     ): JsonObject {
-        val artistText = track.artist.take(128).ifBlank { "Unknown artist" }
+        val baseArtist = track.artist.take(128).ifBlank { "Unknown artist" }
+        val artistText = if (playing) baseArtist else "Paused • $baseArtist"
         val encodedQuery = URLEncoder.encode(
-            "${track.artist} ${track.title}".trim().ifEmpty { track.title },
+            cleanSpotifyQuery(track.artist, track.title),
             Charsets.UTF_8.name(),
         )
         val encodedArtist = URLEncoder.encode(
@@ -354,16 +408,17 @@ object Presence {
         } else {
             "https://music.youtube.com/search?q=$encodedQuery"
         }
+        val spotifySearch = spotifySearchUrl(track.artist, track.title)
         val primaryTargetUrl = when (platform) {
-            Platform.Spotify -> "https://open.spotify.com/search/$encodedQuery"
+            Platform.Spotify -> spotifySearch
             Platform.AppleMusic -> appleMusicUrl?.takeIf { it.startsWith("https://") }
                 ?: "https://music.apple.com/search?term=$encodedQuery"
-            Platform.YtMusic -> ytUrl
+            Platform.YtMusic, Platform.Both -> ytUrl
         }
         val artistTargetUrl = when (platform) {
-            Platform.Spotify -> "https://open.spotify.com/search/$encodedArtist"
+            Platform.Spotify -> spotifySearchUrl(track.artist, "")
             Platform.AppleMusic -> "https://music.apple.com/search?term=$encodedArtist"
-            Platform.YtMusic -> "https://music.youtube.com/search?q=$encodedArtist"
+            Platform.YtMusic, Platform.Both -> "https://music.youtube.com/search?q=$encodedArtist"
         }
 
         return buildJsonObject {
@@ -376,14 +431,16 @@ object Presence {
             put("state", artistText)
             put("state_url", artistTargetUrl)
 
-            track.durationSeconds?.takeIf { it > 0 }?.let { length ->
-                put(
-                    "timestamps",
-                    buildJsonObject {
-                        put("start", nowMs - (positionSeconds * 1000).toLong())
-                        put("end", nowMs + ((length - positionSeconds) * 1000).toLong())
-                    },
-                )
+            if (playing) {
+                track.durationSeconds?.takeIf { it > 0 }?.let { length ->
+                    put(
+                        "timestamps",
+                        buildJsonObject {
+                            put("start", nowMs - (positionSeconds * 1000).toLong())
+                            put("end", nowMs + ((length - positionSeconds) * 1000).toLong())
+                        },
+                    )
+                }
             }
 
             if (showArtwork) {
@@ -407,6 +464,14 @@ object Presence {
                                 put("url", primaryTargetUrl)
                             },
                         )
+                        if (platform == Platform.Both) {
+                            add(
+                                buildJsonObject {
+                                    put("label", "Listen on Spotify")
+                                    put("url", spotifySearch)
+                                },
+                            )
+                        }
                     },
                 )
             }

@@ -162,7 +162,7 @@ compose.desktop {
             // package with the same one is not an upgrade — apt looks at it,
             // sees the version already installed and does nothing, which reads
             // as the fix not working.
-            packageVersion = "0.0.7"
+            packageVersion = "0.0.8"
 
             // Parts of the runtime the packaged copy would otherwise leave out.
             //
@@ -278,10 +278,30 @@ val fetchWindowsAudio by tasks.registering {
         if (!cache.exists() || cache.length() < 1_000_000) {
             cache.parentFile.mkdirs()
             println("fetching the Windows audio library once (~78 MB)")
-            URI("https://get.videolan.org/vlc/$version/win64/vlc-$version-win64.zip")
-                .toURL().openStream().use { input ->
-                    cache.outputStream().use { output -> input.copyTo(output) }
+            val urls = listOf(
+                "https://download.videolan.org/pub/videolan/vlc/$version/win64/vlc-$version-win64.zip",
+                "https://get.videolan.org/vlc/$version/win64/vlc-$version-win64.zip",
+            )
+            var downloaded = false
+            for (mirror in urls) {
+                if (downloaded) break
+                try {
+                    val conn = (URI(mirror).toURL().openConnection() as java.net.HttpURLConnection).apply {
+                        instanceFollowRedirects = true
+                        connectTimeout = 15_000
+                        readTimeout = 120_000
+                        setRequestProperty("User-Agent", "Pookify-Build/1.0")
+                    }
+                    if (conn.responseCode in 200..299) {
+                        conn.inputStream.use { input ->
+                            cache.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        if (cache.length() >= 10_000_000) downloaded = true
+                    }
+                } catch (_: Exception) {
                 }
+            }
+            check(downloaded) { "Failed to download Windows VLC audio archive from VideoLAN mirrors" }
         }
 
         // Video encoders, subtitle renderers, screen capture and remote-desktop

@@ -121,6 +121,7 @@ fun ConnectionsSettingsSection(
             }
 
             if (Presence.enabled) {
+                Toggle("Show status when paused", Presence.showWhenPaused, Presence::chooseShowWhenPaused)
                 Toggle("Include the album cover", Presence.showArtwork, Presence::chooseArtwork)
                 Toggle("Offer a link to the song", Presence.showLink, Presence::chooseLink)
                 PlatformPicker(
