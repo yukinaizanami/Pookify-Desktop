@@ -143,7 +143,12 @@ fun LookAndFeelSection(
                             value = hexInput,
                             onValue = {
                                 hexInput = it.take(7)
-                                hexError = false
+                                val trimmed = hexInput.trim().removePrefix("#")
+                                hexError = if (trimmed.length == 6) {
+                                    !Look.chooseManualHex(hexInput)
+                                } else {
+                                    false
+                                }
                             },
                         )
                     }

@@ -162,7 +162,7 @@ compose.desktop {
             // package with the same one is not an upgrade — apt looks at it,
             // sees the version already installed and does nothing, which reads
             // as the fix not working.
-            packageVersion = "0.0.6"
+            packageVersion = "0.0.7"
 
             // Parts of the runtime the packaged copy would otherwise leave out.
             //
@@ -260,6 +260,9 @@ val fetchWindowsAudio by tasks.registering {
     outputs.dir(into)
 
     doLast {
+        if (!System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)) {
+            return@doLast
+        }
         // Made whether or not anything is fetched: the packager copies this
         // folder, and a folder that isn't there fails the copy rather than
         // being treated as empty.
