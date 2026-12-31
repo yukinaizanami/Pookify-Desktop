@@ -239,12 +239,12 @@ object Equaliser {
         if (!on) setEnabled(true) else apply()
     }
 
-    /** Effective preamp sent to LibVLC (auto-attenuated when [headroomGuard] is ON). */
+    /** Effective preamp sent to LibVLC (soft-limited when [headroomGuard] is ON while keeping clean loudness headroom). */
     fun appliedPreamp(): Float {
         if (!headroomGuard || !on) return preamp
         val effectiveGains = effectiveBandGains()
         val peakBoost = effectiveGains.maxOrNull()?.coerceAtLeast(0f) ?: 0f
-        return minOf(preamp, -peakBoost).coerceIn(-RANGE, RANGE)
+        return minOf(preamp, 6.0f - peakBoost).coerceIn(-RANGE, RANGE)
     }
 
     private fun effectiveBandGains(): List<Float> {

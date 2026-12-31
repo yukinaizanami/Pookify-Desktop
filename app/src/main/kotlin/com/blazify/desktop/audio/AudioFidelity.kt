@@ -125,25 +125,32 @@ object AudioFidelity {
 
     val CLARITY_PROFILES = listOf(
         ClarityProfile(
+            id = "poweramp",
+            label = "Poweramp",
+            description = "Signature punch, crisp highs & studio loudness",
+            gains = listOf(3.0f, 2.5f, 0.5f, -0.5f, 0.0f, 1.0f, 2.0f, 3.0f, 3.0f, 2.5f),
+            preampDb = 3.5f,
+        ),
+        ClarityProfile(
             id = "clarity",
             label = "Clarity",
             description = "Crisp vocals, airy highs, clean low-mids",
             gains = listOf(0.5f, 0.0f, -1.0f, -1.5f, 0.5f, 1.5f, 2.5f, 3.0f, 2.5f, 2.0f),
-            preampDb = -3.0f,
+            preampDb = 1.5f,
         ),
         ClarityProfile(
             id = "hifi",
             label = "Hi-Fi",
             description = "Balanced studio curve with gentle treble shimmer",
             gains = listOf(1.5f, 1.0f, 0.0f, -0.5f, 0.0f, 0.5f, 1.0f, 1.8f, 2.0f, 1.5f),
-            preampDb = -2.5f,
+            preampDb = 2.0f,
         ),
         ClarityProfile(
             id = "punch",
             label = "Punch",
             description = "Tight sub-bass kick with sparkling detail",
             gains = listOf(3.5f, 3.0f, 1.0f, -1.0f, -0.5f, 0.5f, 1.5f, 2.5f, 2.5f, 2.0f),
-            preampDb = -4.0f,
+            preampDb = 2.5f,
         ),
         ClarityProfile(
             id = "reference",

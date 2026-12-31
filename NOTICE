@@ -1,8 +1,9 @@
-Blazify for desktop
-Copyright (C) 2026 Rajendra Pandey
+Pookify for desktop
+Copyright (C) 2026 Yukina Izanami (Pookify)
 
+Forked from Blazify for desktop (Copyright (C) 2026 Rajendra Pandey).
 The desktop application — its interface, theming, branding, audio engine,
-local library and feature work — is original.
+local library and feature work — is licensed under GPL-3.0.
 
 The `innertube` module, which talks to YouTube Music, all licensed under the GNU General
 Public License v3.0. Their copyright notices are preserved here as that license
