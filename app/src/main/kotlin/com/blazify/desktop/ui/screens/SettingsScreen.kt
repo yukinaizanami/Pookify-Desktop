@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -601,7 +602,7 @@ private fun BackRow() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Rounded.ArrowBack, "Back", Modifier.size(19.dp), tint = Blz.muted)
+        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.size(19.dp), tint = Blz.muted)
         Text("Back to ${Navigator.destination.label}", color = Blz.muted, fontSize = 14.5.sp)
     }
 }

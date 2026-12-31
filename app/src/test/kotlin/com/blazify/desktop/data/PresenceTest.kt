@@ -109,5 +109,9 @@ class PresenceTest {
         assertEquals("Listen on Spotify", buttons[1].jsonObject["label"]?.jsonPrimitive?.content)
         val spUrl = buttons[1].jsonObject["url"]?.jsonPrimitive?.content.orEmpty()
         assertEquals("https://open.spotify.com/search/Rick%20Astley%20Never%20Gonna%20Give%20You%20Up", spUrl)
+
+        Presence.rememberSpotifyTrack("otherYtId", "4PTG3Z6ehGkBFwjybzWkR8", "Never Gonna Give You Up", "Rick Astley")
+        assertEquals("4PTG3Z6ehGkBFwjybzWkR8", Presence.cachedSpotifyId(track))
+        assertEquals("https://open.spotify.com/track/4PTG3Z6ehGkBFwjybzWkR8", Presence.spotifyUrlFor(track))
     }
 }

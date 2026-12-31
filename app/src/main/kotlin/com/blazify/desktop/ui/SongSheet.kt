@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Delete
@@ -53,6 +54,7 @@ import com.blazify.desktop.data.Catalogue
 import com.blazify.desktop.data.Downloads
 import com.blazify.desktop.data.Library
 import com.blazify.desktop.data.LocalMusic
+import com.blazify.desktop.data.Presence
 import com.blazify.desktop.data.Track
 import com.blazify.desktop.together.Together
 import java.awt.Toolkit
@@ -229,6 +231,10 @@ fun SongSheet(
                 }
                 onDismiss()
             }
+        }
+        Item(Icons.AutoMirrored.Rounded.OpenInNew, "Open on Spotify") {
+            Presence.openOnSpotify(track)
+            onDismiss()
         }
 
         // What the screen it was opened from can do, after the song's own, set apart.

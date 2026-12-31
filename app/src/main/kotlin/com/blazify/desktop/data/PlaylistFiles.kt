@@ -20,6 +20,7 @@ data class Wanted(
     val id: String? = null,
     val seconds: Int? = null,
     val path: String? = null,
+    val spotifyId: String? = null,
 )
 
 /**

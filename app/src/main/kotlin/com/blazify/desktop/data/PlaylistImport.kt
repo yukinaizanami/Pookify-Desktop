@@ -172,6 +172,9 @@ object PlaylistImport {
                         limit.withPermit {
                             val query = listOf(line.title, firstArtist(line.artist)).filter { it.isNotBlank() }.joinToString(" ")
                             val match = Catalogue.search(query).getOrNull()?.let { Matching.best(line, it) }
+                            if (match != null && !line.spotifyId.isNullOrBlank()) {
+                                Presence.rememberSpotifyTrack(match.id, line.spotifyId, line.title, line.artist)
+                            }
                             results[at] = match
                             synchronized(this@PlaylistImport) { tick(match != null) }
                         }

@@ -13,7 +13,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.awt.Desktop
 import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
@@ -25,6 +30,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.SocketChannel
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Blazify Project (C) 2026
@@ -61,8 +67,15 @@ object Presence {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val store = File(Store.folder, "presence")
+    private val spotifyStore = File(Store.folder, "spotify_tracks")
     private val json = Json { ignoreUnknownKeys = true }
     private val appleMusicCache = ConcurrentHashMap<String, String>()
+    private val spotifyById = ConcurrentHashMap<String, String>()
+    private val spotifyByMeta = ConcurrentHashMap<String, String>()
+    private val spotifyLookupAttempted = ConcurrentHashMap.newKeySet<String>()
+    private val spotifySaveQueued = AtomicBoolean(false)
+    private val SPOTIFY_ID_REGEX = Regex("""^[A-Za-z0-9]{22}$""")
+    private val SPOTIFY_LINK_REGEX = Regex("""open\.spotify\.com/(?:intl-[a-z-]+/)?track/([A-Za-z0-9]{22})""")
     private val JUNK_SUFFIX =
         Regex("""\s*(?:\[(?:[^\[\]]*(?:lyrics?|official|video|audio|hd|4k|hq|mv|x)[^\[\]]*)]|\((?:[^()]*(?:lyrics?|official|video|audio|visualizer|hd|4k|hq|mv)[^()]*)\))""", RegexOption.IGNORE_CASE)
 
@@ -120,8 +133,129 @@ object Presence {
             platform = Platform.fromId(lines.getOrNull(4))
             showWhenPaused = lines.getOrNull(5) == "true"
         }
+        runCatching {
+            if (!spotifyStore.exists()) return@runCatching
+            spotifyStore.readLines().forEach { line ->
+                val parts = line.split('\t')
+                if (parts.size >= 3 && SPOTIFY_ID_REGEX.matches(parts[1])) {
+                    spotifyById[parts[0]] = parts[1]
+                    if (parts[2].isNotBlank()) spotifyByMeta[parts[2]] = parts[1]
+                }
+            }
+        }
         if (enabled) scope.launch { open() }
     }
+
+    private fun normalizeMetaKey(artist: String, title: String): String =
+        cleanSpotifyQuery(artist, title).lowercase().replace(Regex("""[^a-z0-9\p{L}]+"""), " ").trim()
+
+    fun rememberSpotifyTrack(songId: String, spotifyId: String, title: String, artist: String) {
+        val cleanId = spotifyId.trim()
+        if (songId.isBlank() || !SPOTIFY_ID_REGEX.matches(cleanId)) return
+        spotifyById[songId] = cleanId
+        val key = normalizeMetaKey(artist, title)
+        if (key.isNotBlank()) spotifyByMeta[key] = cleanId
+        if (!spotifySaveQueued.compareAndSet(false, true)) return
+        scope.launch {
+            spotifySaveQueued.set(false)
+            runCatching {
+                val lines = spotifyById.entries.take(2000).map { (sid, sp) ->
+                    val k = if (sid == songId) key else spotifyByMeta.entries.firstOrNull { it.value == sp }?.key.orEmpty()
+                    "$sid\t$sp\t$k"
+                }
+                spotifyStore.writeText(lines.joinToString("\n"))
+            }
+        }
+    }
+
+    fun cachedSpotifyId(track: Track): String? {
+        spotifyById[track.id]?.let { return it }
+        val key = normalizeMetaKey(track.artist, track.title)
+        return if (key.isNotBlank()) spotifyByMeta[key] else null
+    }
+
+    fun spotifyUrlFor(track: Track): String =
+        cachedSpotifyId(track)?.let { "https://open.spotify.com/track/$it" }
+            ?: spotifySearchUrl(track.artist, track.title)
+
+    fun openOnSpotify(track: Track) {
+        val existing = cachedSpotifyId(track)
+        if (existing != null) {
+            runCatching { Desktop.getDesktop().browse(URI("https://open.spotify.com/track/$existing")) }
+            return
+        }
+        scope.launch {
+            val resolved = resolveSpotifyTrackId(track)
+            val url = resolved?.let { "https://open.spotify.com/track/$it" } ?: spotifySearchUrl(track.artist, track.title)
+            runCatching { Desktop.getDesktop().browse(URI(url)) }
+            if (resolved != null && lastTrack?.id == track.id) refreshCurrent()
+        }
+    }
+
+    private fun resolveSpotifyTrackId(track: Track): String? {
+        if (track.id.isBlank() || track.title.isBlank()) return null
+        cachedSpotifyId(track)?.let { return it }
+        if (!spotifyLookupAttempted.add(track.id)) return null
+
+        val cleanTitle = track.title.replace(JUNK_SUFFIX, "").trim().ifBlank { track.title }
+        val cleanArtist = track.artist.replace(Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE), "").trim()
+
+        val mbId = runCatching {
+            val q = buildString {
+                append("recording:\"").append(cleanTitle.replace("\"", "")).append('"')
+                if (cleanArtist.isNotBlank()) append(" AND artist:\"").append(cleanArtist.replace("\"", "")).append('"')
+            }
+            val body = httpGetJson("https://musicbrainz.org/ws/2/recording?query=${URLEncoder.encode(q, Charsets.UTF_8.name())}&inc=url-rels&fmt=json&limit=4")
+            body?.let { SPOTIFY_LINK_REGEX.find(it)?.groupValues?.getOrNull(1) }
+        }.getOrNull()
+        if (mbId != null) {
+            rememberSpotifyTrack(track.id, mbId, cleanTitle, cleanArtist)
+            return mbId
+        }
+
+        val wdId = runCatching {
+            val sBody = httpGetJson("https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${URLEncoder.encode(cleanTitle, Charsets.UTF_8.name())}&language=en&format=json&limit=6")
+                ?: return@runCatching null
+            val arr = json.parseToJsonElement(sBody).jsonObject["search"]?.jsonArray ?: return@runCatching null
+            val firstArtist = cleanArtist.split(",", "&", "feat.", "ft.").firstOrNull()?.trim()?.lowercase().orEmpty()
+            val qids = arr.mapNotNull { elem ->
+                val obj = elem.jsonObject
+                val qid = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val desc = obj["description"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
+                val label = obj["label"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
+                val looksMusic = desc.contains("song") || desc.contains("single") || desc.contains("track") ||
+                    (firstArtist.isNotBlank() && desc.contains(firstArtist))
+                if (looksMusic && label.contains(cleanTitle.lowercase().take(12))) qid else null
+            }
+            if (qids.isEmpty()) return@runCatching null
+            val eBody = httpGetJson("https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qids.joinToString("|")}&props=claims&format=json")
+                ?: return@runCatching null
+            val ents = json.parseToJsonElement(eBody).jsonObject["entities"]?.jsonObject ?: return@runCatching null
+            for (qid in qids) {
+                val p2207 = ents[qid]?.jsonObject?.get("claims")?.jsonObject?.get("P2207")?.jsonArray ?: continue
+                val raw = p2207.firstOrNull()?.jsonObject?.get("mainsnak")?.jsonObject
+                    ?.get("datavalue")?.jsonObject?.get("value")?.jsonPrimitive?.contentOrNull
+                if (raw != null && SPOTIFY_ID_REGEX.matches(raw)) return@runCatching raw
+            }
+            null
+        }.getOrNull()
+        if (wdId != null) {
+            rememberSpotifyTrack(track.id, wdId, cleanTitle, cleanArtist)
+            return wdId
+        }
+        return null
+    }
+
+    private fun httpGetJson(url: String): String? = runCatching {
+        val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 5000
+            readTimeout = 6000
+            setRequestProperty("User-Agent", "Pookify/0.0.10 (https://github.com/yukinaizanami/Pookify)")
+            setRequestProperty("Accept", "application/json")
+        }
+        if (conn.responseCode in 200..299) conn.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8) else null
+    }.getOrNull()
 
     private fun save() {
         runCatching {
@@ -344,9 +478,12 @@ object Presence {
                 },
             )
 
-            if (platform == Platform.AppleMusic && cachedApple == null && playing) {
-                val resolvedApple = resolveAppleMusicUrl(track)
-                if (resolvedApple != null && lastTrack?.id == track.id && lastPlaying) {
+            if ((platform == Platform.AppleMusic && cachedApple == null && playing) ||
+                ((platform == Platform.Spotify || platform == Platform.Both) && cachedSpotifyId(track) == null && playing)
+            ) {
+                val resolvedApple = if (platform == Platform.AppleMusic && cachedApple == null) resolveAppleMusicUrl(track) else cachedApple
+                val resolvedSpotify = if (platform == Platform.Spotify || platform == Platform.Both) resolveSpotifyTrackId(track) else null
+                if ((resolvedApple != null || resolvedSpotify != null) && lastTrack?.id == track.id && lastPlaying) {
                     val refreshed = buildActivityJson(
                         track = track,
                         positionSeconds = positionSeconds + ((System.currentTimeMillis() - lastUpdatedAtMs) / 1000.0),
@@ -408,7 +545,7 @@ object Presence {
         } else {
             "https://music.youtube.com/search?q=$encodedQuery"
         }
-        val spotifySearch = spotifySearchUrl(track.artist, track.title)
+        val spotifySearch = spotifyUrlFor(track)
         val primaryTargetUrl = when (platform) {
             Platform.Spotify -> spotifySearch
             Platform.AppleMusic -> appleMusicUrl?.takeIf { it.startsWith("https://") }

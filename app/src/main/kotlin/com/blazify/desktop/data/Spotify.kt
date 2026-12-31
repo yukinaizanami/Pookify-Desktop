@@ -91,10 +91,15 @@ object Spotify {
         val name = entity.text("name") ?: entity.text("title") ?: "Imported from Spotify"
         val songs = (entity["trackList"] as? JsonArray).orEmpty().mapNotNull { row ->
             val title = row.text("title") ?: return@mapNotNull null
+            val uri = row.text("uri").orEmpty()
+            val rawId = row.text("id").orEmpty()
+            val spId = Regex("""spotify:track:([A-Za-z0-9]{22})""").find(uri)?.groupValues?.getOrNull(1)
+                ?: rawId.takeIf { Regex("""^[A-Za-z0-9]{22}$""").matches(it) }
             Wanted(
                 title = title,
                 artist = row.text("subtitle").orEmpty(),
                 seconds = (row.at("duration")?.jsonPrimitive?.longOrNull)?.let { (it / 1000).toInt() },
+                spotifyId = spId,
             )
         }
         if (songs.isEmpty()) return Result.failure(Problem("That list is empty"))

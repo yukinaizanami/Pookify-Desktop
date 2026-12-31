@@ -83,7 +83,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          if [ "$GITHUB_REF_TYPE" != "tag" ]; then TAG="v0.0.8"; fi
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then TAG="v0.0.10"; fi
           gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
             gh release create "$TAG" --repo "${{ github.repository }}" --title "Pookify Desktop $TAG" --notes "Pookify Desktop (.AppImage, .exe & .dmg). GPL-3.0."
           FILES=$(find dist -type f \( -name '*.AppImage' -o -name '*.exe' -o -name '*.dmg' \))
