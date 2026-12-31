@@ -63,6 +63,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun ListenSheet(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var source by remember { mutableStateOf(Recognise.Source.EXTERNAL) }
+    var mode by remember { mutableStateOf(Recognise.Mode.BOTH) }
     var answer by remember { mutableStateOf<Recognise.Answer?>(null) }
     var listening by remember { mutableStateOf(false) }
 
@@ -70,14 +72,10 @@ fun ListenSheet(onDismiss: () -> Unit) {
         listening = true
         answer = null
         scope.launch {
-            answer = Recognise.listen()
+            answer = Recognise.listen(source = source, mode = mode)
             listening = false
         }
     }
-
-    // Starts on its own. Pressing a button to open this and another to begin
-    // is asking twice for one thing.
-    LaunchedEffect(Unit) { if (Recognise.canListen) ask() }
 
     Box(
         Modifier
@@ -88,43 +86,121 @@ fun ListenSheet(onDismiss: () -> Unit) {
     ) {
         Column(
             Modifier
-                .width(420.dp)
+                .width(440.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Blz.surface)
                 .clickable(enabled = false) {}
                 .padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             when {
                 !Recognise.canListen -> Explain(
                     "Nothing to listen with",
-                    "This machine has no microphone that can be opened, so there is nothing " +
-                        "to hear the room with.",
+                    "This machine has no microphone or loopback device that can be opened.",
                     onDismiss,
                 )
 
                 listening -> Listening()
 
+                answer == null -> ReadySelector(
+                    source = source,
+                    onSelectSource = { source = it },
+                    mode = mode,
+                    onSelectMode = { mode = it },
+                    onStart = ::ask,
+                    onDismiss = onDismiss,
+                )
+
                 else -> when (val found = answer) {
                     is Recognise.Answer.Found -> Found(found.song, onDismiss)
+                    is Recognise.Answer.Rhythm -> RhythmFound(found.bpm, found.energyLabel, found.suggestedQuery, onDismiss, ::ask)
                     is Recognise.Answer.Trouble -> Explain(
                         "That didn't work",
                         found.why,
                         onDismiss,
-                        onAgain = ::ask,
+                        onAgain = { answer = null },
                     )
                     else -> Explain(
                         "Nothing recognised",
-                        "Twelve seconds wasn't enough, or the song isn't in the Shazam catalogue. " +
-                            "Closer to the speaker and away from talking usually does it.",
+                        "Try switching between In this device / External or using Both mode.",
                         onDismiss,
-                        onAgain = ::ask,
+                        onAgain = { answer = null },
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ReadySelector(
+    source: Recognise.Source,
+    onSelectSource: (Recognise.Source) -> Unit,
+    mode: Recognise.Mode,
+    onSelectMode: (Recognise.Mode) -> Unit,
+    onStart: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Icon(Icons.Rounded.Mic, null, Modifier.size(38.dp), tint = Blaze.Amber)
+    Text("Recognise music", color = Blz.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+    Text("Audio source", color = Blz.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill("In this device", filled = source == Recognise.Source.DEVICE) {
+            onSelectSource(Recognise.Source.DEVICE)
+        }
+        Pill("External (Mic)", filled = source == Recognise.Source.EXTERNAL) {
+            onSelectSource(Recognise.Source.EXTERNAL)
+        }
+    }
+
+    Text("Recognise as", color = Blz.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill("Music", filled = mode == Recognise.Mode.MUSIC) { onSelectMode(Recognise.Mode.MUSIC) }
+        Pill("Rhythm", filled = mode == Recognise.Mode.RHYTHM) { onSelectMode(Recognise.Mode.RHYTHM) }
+        Pill("Both", filled = mode == Recognise.Mode.BOTH) { onSelectMode(Recognise.Mode.BOTH) }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+        Pill("Start listening", filled = true, onClick = onStart)
+        Pill("Close", filled = false, onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun RhythmFound(
+    bpm: Int,
+    energyLabel: String,
+    suggestedQuery: String,
+    onDismiss: () -> Unit,
+    onAgain: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var searching by remember { mutableStateOf(false) }
+
+    Icon(Icons.Rounded.Mic, null, Modifier.size(40.dp), tint = Blaze.Amber)
+    Text("~$bpm BPM • $energyLabel", color = Blz.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    Text(
+        "No exact studio fingerprint matched, but we detected the rhythm and tempo. Search & play a matching vibe or try again.",
+        color = Blz.muted, fontSize = 12.5.sp, lineHeight = 19.sp, textAlign = TextAlign.Center,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Pill(if (searching) "Searching…" else "Smart Search & Play", filled = true) {
+            if (searching) return@Pill
+            searching = true
+            scope.launch {
+                val track = Catalogue.search(suggestedQuery).getOrDefault(emptyList()).firstOrNull()
+                searching = false
+                if (track != null) {
+                    PlayerState.startRadio(track)
+                    onDismiss()
+                }
+            }
+        }
+        Pill("Try again", filled = false, onClick = onAgain)
+    }
+    Pill("Close", filled = false, onClick = onDismiss)
 }
 
 /** A microphone with something happening around it, so the wait reads as work. */
