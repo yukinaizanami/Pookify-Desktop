@@ -56,30 +56,20 @@ object StarPrompt {
     }
 
     /**
-     * Records the launch and shows the prompt if it is due. Safe to call on
-     * every launch: the schedule only moves when an ask is actually shown.
+     * Shows the GitHub rating prompt once on the very first install only,
+     * provided nothing is currently playing.
      */
     fun onOpened(somethingIsPlaying: Boolean) {
-        if (done || somethingIsPlaying) return
-        if (asks >= MAX_ASKS) return
-
-        if (nextAt == 0L) {
-            // First launch. Start the clock and ask nothing yet — a program
-            // that begs for a star before it has played a song has not earned
-            // one.
-            nextAt = System.currentTimeMillis() + HOURS_BEFORE_FIRST_ASK * 3_600_000L
+        if (done || asks > 0 || somethingIsPlaying) return
+        if (store.exists() && nextAt != 0L) {
+            done = true
             write()
             return
         }
-        if (System.currentTimeMillis() < nextAt) return
 
-        asks += 1
-        // A week until the next, and after the last one there is no next.
-        if (asks >= MAX_ASKS) {
-            done = true
-        } else {
-            nextAt = System.currentTimeMillis() + DAYS_BETWEEN_ASKS * 86_400_000L
-        }
+        asks = 1
+        done = true
+        nextAt = System.currentTimeMillis()
         write()
         showing = true
     }
