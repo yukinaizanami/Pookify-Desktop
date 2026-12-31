@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.blazify.desktop.PlayerState
 import com.blazify.desktop.data.Library
 import com.blazify.desktop.data.Plays
 import com.blazify.desktop.data.Track
@@ -71,6 +73,13 @@ fun WrappedScreen(
     val known = remember(Library.history, Library.liked) { Library.known() }
     val wrap = remember(year, Plays.all, known) { Wrapped.of(year, known = known) }
 
+    // Auto-start preview soundtrack when opening Wrapped if nothing is playing.
+    LaunchedEffect(year, wrap.topSongs.size) {
+        if (!PlayerState.playing && PlayerState.current == null && wrap.topSongs.isNotEmpty()) {
+            onPlay(wrap.topSongs.map { it.first }, 0)
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 18.dp, end = 26.dp, top = 20.dp, bottom = 10.dp),
@@ -93,6 +102,9 @@ fun WrappedScreen(
                 Text(Wrapped.caption(year), color = Blz.muted, fontSize = 12.5.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (wrap.topSongs.isNotEmpty()) {
+                    Chip("Preview", false) { onPlay(wrap.topSongs.map { it.first }, 0) }
+                }
                 years.take(4).forEach { option ->
                     Chip("$option", option == year) { year = option }
                 }
