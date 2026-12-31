@@ -170,7 +170,7 @@ compose.desktop {
             // sees the version already installed and does nothing, which reads
             // as the fix not working.
             val isMacHost = System.getProperty("os.name").orEmpty().contains("mac", ignoreCase = true)
-            packageVersion = if (isMacHost) "1.0.11" else "0.0.11"
+            packageVersion = if (isMacHost) "1.0.12" else "0.0.12"
 
             // Parts of the runtime the packaged copy would otherwise leave out.
             //
