@@ -73,9 +73,8 @@ fun ConnectionsSettingsSection(
     section("Recognising a song from the air", null) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                "The \"What's this\" button listens through the microphone and runs progressive " +
-                    "acoustic fingerprinting (at 4.2 s, 8.0 s, and 12.0 s) directly against Shazam — " +
-                    "no API key or external token is required.",
+                "\"What's this\" supports both In this device (system loopback) and External (microphone) " +
+                    "with Music, Rhythm (BPM/groove smart search), and Both modes — no API key required.",
                 color = Blz.dim, fontSize = 12.sp, lineHeight = 18.sp,
             )
             Text(

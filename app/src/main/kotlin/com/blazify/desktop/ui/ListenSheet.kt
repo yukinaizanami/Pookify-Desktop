@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -67,8 +70,10 @@ fun ListenSheet(onDismiss: () -> Unit) {
     var mode by remember { mutableStateOf(Recognise.Mode.BOTH) }
     var answer by remember { mutableStateOf<Recognise.Answer?>(null) }
     var listening by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
 
     fun ask() {
+        showHistory = false
         listening = true
         answer = null
         scope.launch {
@@ -103,12 +108,18 @@ fun ListenSheet(onDismiss: () -> Unit) {
 
                 listening -> Listening()
 
+                showHistory -> HistoryView(
+                    onBack = { showHistory = false },
+                    onDismiss = onDismiss,
+                )
+
                 answer == null -> ReadySelector(
                     source = source,
                     onSelectSource = { source = it },
                     mode = mode,
                     onSelectMode = { mode = it },
                     onStart = ::ask,
+                    onShowHistory = { showHistory = true },
                     onDismiss = onDismiss,
                 )
 
@@ -140,6 +151,7 @@ private fun ReadySelector(
     mode: Recognise.Mode,
     onSelectMode: (Recognise.Mode) -> Unit,
     onStart: () -> Unit,
+    onShowHistory: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Icon(Icons.Rounded.Mic, null, Modifier.size(38.dp), tint = Blaze.Amber)
@@ -164,7 +176,76 @@ private fun ReadySelector(
 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
         Pill("Start listening", filled = true, onClick = onStart)
+        if (Recognise.history.isNotEmpty()) {
+            Pill("History (${Recognise.history.size})", filled = false, onClick = onShowHistory)
+        }
         Pill("Close", filled = false, onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun HistoryView(
+    onBack: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    Text("Recognition history", color = Blz.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(Recognise.history) { item ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Blz.surfaceHigh)
+                    .clickable {
+                        val videoId = item.youtubeVideoId
+                        if (!videoId.isNullOrBlank()) {
+                            PlayerState.startRadio(
+                                Track(
+                                    id = videoId,
+                                    title = item.title,
+                                    artist = item.artist,
+                                    thumbnail = item.artwork,
+                                    durationSeconds = null,
+                                ),
+                            )
+                            onDismiss()
+                        } else {
+                            scope.launch {
+                                val track = Catalogue.search("${item.title} ${item.artist}".trim())
+                                    .getOrDefault(emptyList())
+                                    .firstOrNull()
+                                if (track != null) {
+                                    PlayerState.startRadio(track)
+                                    onDismiss()
+                                }
+                            }
+                        }
+                    }
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Artwork(item.artwork, size = 40.dp, corner = 8.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(item.title, color = Blz.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.artist, color = Blz.muted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Rounded.PlayArrow, "Play", Modifier.size(18.dp), tint = Blaze.Amber)
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Pill("Back", filled = true, onClick = onBack)
+        if (Recognise.history.isNotEmpty()) {
+            Pill("Clear", filled = false) {
+                Recognise.clearHistory()
+                onBack()
+            }
+        }
     }
 }
 
