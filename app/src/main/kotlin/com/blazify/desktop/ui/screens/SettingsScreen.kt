@@ -527,12 +527,15 @@ fun SettingsScreen() {
 
                             Text(
                                 when (UpdateInstall.kind) {
-                                    UpdateInstall.Kind.Deb ->
+                                    UpdateInstall.Kind.Deb, UpdateInstall.Kind.Rpm ->
                                         "Installing closes Pookify, asks for your password in the " +
                                             "system's own window, and opens the new version."
                                     UpdateInstall.Kind.AppImage ->
                                         "Installing closes Pookify, swaps this AppImage for the new " +
                                             "one, and opens it."
+                                    UpdateInstall.Kind.MacDmg ->
+                                        "Installing downloads and opens the new disk image so you " +
+                                            "can drag Pookify into Applications."
                                     UpdateInstall.Kind.WindowsSetup ->
                                         "Installing closes Pookify, runs the setup for the new " +
                                             "version and opens it again; your library and settings stay."

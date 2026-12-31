@@ -52,6 +52,12 @@ object Equaliser {
     var preamp by mutableStateOf(store.getFloat("preamp", 0f))
         private set
 
+    var headroomGuard by mutableStateOf(store.getBoolean("headroomGuard", true))
+        private set
+
+    var clarityProfileId by mutableStateOf<String?>(store.get("clarityProfile", "").ifBlank { null })
+        private set
+
     private const val CUSTOM_FILE = "eq-custom.json"
 
     /** Curves kept here rather than shipped by the library, newest first. */
@@ -85,6 +91,8 @@ object Equaliser {
     }
 
     fun choosePreset(name: String) {
+        clarityProfileId = null
+        runCatching { store.put("clarityProfile", "") }
         custom.firstOrNull { it.name == name }?.let { chooseCustom(it); return }
         preset = name
         runCatching { store.put("preset", name) }
@@ -160,6 +168,51 @@ object Equaliser {
         if (on) apply()
     }
 
+    @JvmName("updateHeadroomGuard")
+    fun setHeadroomGuard(enabled: Boolean) {
+        headroomGuard = enabled
+        runCatching { store.putBoolean("headroomGuard", enabled) }
+        apply()
+    }
+
+    fun applyClarityProfile(profile: AudioFidelity.ClarityProfile) {
+        load()
+        clarityProfileId = profile.id
+        runCatching { store.put("clarityProfile", profile.id) }
+        if (profile.id == "reference") {
+            preset = null
+            preamp = 0f
+            gains = List(bands.size.coerceAtLeast(10)) { 0f }
+            runCatching {
+                store.put("preset", "")
+                store.putFloat("preamp", 0f)
+                saveGains()
+            }
+            setEnabled(false)
+            return
+        }
+        val count = bands.size.coerceAtLeast(profile.gains.size)
+        val mapped = List(count) { i ->
+            profile.gains.getOrElse(i * profile.gains.size / count) { 0f }
+        }
+        preset = profile.label
+        gains = mapped
+        preamp = profile.preampDb
+        runCatching {
+            store.put("preset", profile.label)
+            store.putFloat("preamp", preamp)
+            saveGains()
+        }
+        if (!on) setEnabled(true) else apply()
+    }
+
+    /** Effective preamp sent to LibVLC (auto-attenuated when [headroomGuard] is ON). */
+    fun appliedPreamp(): Float {
+        if (!headroomGuard || !on) return preamp
+        val peakBoost = gains.maxOrNull()?.coerceAtLeast(0f) ?: 0f
+        return minOf(preamp, -peakBoost).coerceIn(-RANGE, RANGE)
+    }
+
     /** Push the current curve at the player, or detach it. */
     private fun apply() {
         runCatching {
@@ -169,7 +222,7 @@ object Equaliser {
             }
             val api = AudioEngine.equalizerApi() ?: return
             val curve = api.newEqualizer() ?: return
-            curve.setPreamp(preamp)
+            curve.setPreamp(appliedPreamp())
             gains.forEachIndexed { at, gain -> if (at < curve.bandCount()) curve.setAmp(at, gain) }
             AudioEngine.applyEqualizer(curve)
         }

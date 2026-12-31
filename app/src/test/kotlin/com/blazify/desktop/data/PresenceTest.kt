@@ -85,10 +85,11 @@ class PresenceTest {
 
     @Test
     fun `builds clean Both YouTube Music and Spotify buttons and paused state`() {
+        val nonce = System.nanoTime()
         val track = Track(
-            id = "dQw4w9WgXcQ",
-            title = "Never Gonna Give You Up (Official Video)",
-            artist = "Rick Astley",
+            id = "testUncachedId_$nonce",
+            title = "Test Uncached Song $nonce (Official Video)",
+            artist = "Test Artist",
             thumbnail = "https://example.com/art.jpg",
             durationSeconds = 213,
         )
@@ -102,15 +103,15 @@ class PresenceTest {
             showLink = true,
         )
 
-        assertEquals("Paused • Rick Astley", payload["state"]?.jsonPrimitive?.content)
+        assertEquals("Paused • Test Artist", payload["state"]?.jsonPrimitive?.content)
         val buttons = payload["buttons"]!!.jsonArray
         assertEquals(2, buttons.size)
         assertEquals("Listen on YouTube Music", buttons[0].jsonObject["label"]?.jsonPrimitive?.content)
         assertEquals("Listen on Spotify", buttons[1].jsonObject["label"]?.jsonPrimitive?.content)
         val spUrl = buttons[1].jsonObject["url"]?.jsonPrimitive?.content.orEmpty()
-        assertEquals("https://open.spotify.com/search/Rick%20Astley%20Never%20Gonna%20Give%20You%20Up", spUrl)
+        assertEquals("https://open.spotify.com/search/Test%20Artist%20Test%20Uncached%20Song%20$nonce", spUrl)
 
-        Presence.rememberSpotifyTrack("otherYtId", "4PTG3Z6ehGkBFwjybzWkR8", "Never Gonna Give You Up", "Rick Astley")
+        Presence.rememberSpotifyTrack("otherTestId_$nonce", "4PTG3Z6ehGkBFwjybzWkR8", "Test Uncached Song $nonce", "Test Artist")
         assertEquals("4PTG3Z6ehGkBFwjybzWkR8", Presence.cachedSpotifyId(track))
         assertEquals("https://open.spotify.com/track/4PTG3Z6ehGkBFwjybzWkR8", Presence.spotifyUrlFor(track))
     }

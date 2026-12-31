@@ -1050,7 +1050,15 @@ object Catalogue {
      * Handing back only the address therefore hands back half of what is needed
      * to use it.
      */
-    data class Stream(val url: String, val userAgent: String)
+    data class Stream(
+        val url: String,
+        val userAgent: String,
+        val mimeType: String? = null,
+        val bitrateBps: Int? = null,
+        val sampleRateHz: Int? = null,
+        val channels: Int? = null,
+        val loudnessDb: Double? = null,
+    )
 
     /**
      * Nothing was handed over, and the next song will go the same way.
@@ -1179,7 +1187,17 @@ object Catalogue {
             }
 
             Streams.worked(source)
-            return Result.success(Stream(address, source.client.userAgent))
+            return Result.success(
+                Stream(
+                    url = address,
+                    userAgent = source.client.userAgent,
+                    mimeType = chosen.mimeType,
+                    bitrateBps = chosen.bitrate.takeIf { it > 0 } ?: chosen.averageBitrate,
+                    sampleRateHz = chosen.audioSampleRate,
+                    channels = chosen.audioChannels,
+                    loudnessDb = chosen.loudnessDb,
+                ),
+            )
         }
 
         return Result.failure(

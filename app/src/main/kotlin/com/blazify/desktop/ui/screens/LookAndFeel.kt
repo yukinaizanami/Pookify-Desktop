@@ -84,7 +84,7 @@ fun LookAndFeelSection(
     section: @Composable (String, (() -> Unit)?, @Composable () -> Unit) -> Unit,
 ) {
     section("Accent", Look::resetAccent) {
-        var hexInput by remember(Look.picked.label) {
+        var hexInput by remember {
             mutableStateOf("#%06X".format(Look.picked.head and 0xFFFFFF))
         }
         var hexError by remember { mutableStateOf(false) }
@@ -110,6 +110,7 @@ fun LookAndFeelSection(
                             )
                             .clickable {
                                 hexError = false
+                                hexInput = "#%06X".format(accent.head and 0xFFFFFF)
                                 Look.chooseAccent(accent)
                             },
                         contentAlignment = Alignment.Center,
@@ -141,13 +142,14 @@ fun LookAndFeelSection(
                             label = "Manual hex colour",
                             hint = "#F9A8D4",
                             value = hexInput,
-                            onValue = {
-                                hexInput = it.take(7)
-                                val trimmed = hexInput.trim().removePrefix("#")
-                                hexError = if (trimmed.length == 6) {
-                                    !Look.chooseManualHex(hexInput)
+                            onValue = { raw ->
+                                val cleaned = raw.trim().take(7)
+                                hexInput = cleaned
+                                val digits = cleaned.removePrefix("#")
+                                if (digits.length == 6) {
+                                    hexError = !Look.chooseManualHex(cleaned)
                                 } else {
-                                    false
+                                    hexError = false
                                 }
                             },
                         )
@@ -158,7 +160,11 @@ fun LookAndFeelSection(
                             .clip(RoundedCornerShape(10.dp))
                             .background(Brush.linearGradient(listOf(Blaze.Amber, Blaze.Ember)))
                             .hoverGlow(applyHover, applySrc)
-                            .clickable { hexError = !Look.chooseManualHex(hexInput) }
+                            .clickable {
+                                val ok = Look.chooseManualHex(hexInput)
+                                hexError = !ok
+                                if (ok) hexInput = Look.picked.label
+                            }
                             .padding(horizontal = 16.dp, vertical = 11.dp),
                     ) {
                         Text("Apply", color = Blaze.OnAmber, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
@@ -169,7 +175,6 @@ fun LookAndFeelSection(
                 }
             }
 
-            Switch("Auto theme colour from playing song", Look.dynamicColour, Look::chooseDynamicColour)
             Switch("Colour the whole window, not just the accent", Look.tintedWindow, Look::chooseTintedWindow)
             Switch("Pure black in dark mode, best on OLED screens", Look.pureBlack, Look::choosePureBlack)
             Text(

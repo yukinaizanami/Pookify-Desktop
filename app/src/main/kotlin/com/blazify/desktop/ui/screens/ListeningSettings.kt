@@ -24,7 +24,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
 import com.blazify.desktop.PlayerState
+import com.blazify.desktop.audio.AudioEngine
+import com.blazify.desktop.audio.AudioFidelity
 import com.blazify.desktop.data.Listening
 import com.blazify.desktop.data.SponsorBlock
 import com.blazify.desktop.ui.Blaze
@@ -87,6 +96,157 @@ fun ListeningSettingsSection(
     }
 
     SkippingSettingsSection(section)
+    DacOutputSettingsSection(section)
+}
+
+/**
+ * Poweramp-style DAC & Hi-Res output recognition, signal path telemetry, and
+ * output device selection.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DacOutputSettingsSection(
+    section: @Composable (String, (() -> Unit)?, @Composable () -> Unit) -> Unit,
+) {
+    var scanTick by remember { mutableIntStateOf(0) }
+    val outputs = remember(scanTick) { AudioEngine.availableOutputs() }
+    val dac = remember(scanTick, AudioEngine.activeOutputLabel, AudioEngine.activeOutputModule) {
+        AudioFidelity.detectDacCapabilities()
+    }
+    val signalPath = remember(
+        AudioEngine.liveCodec,
+        AudioEngine.liveSampleRateHz,
+        AudioEngine.activeOutputLabel,
+        AudioFidelity.report,
+    ) {
+        AudioFidelity.evaluateSignalPath()
+    }
+
+    section("DAC & Hi-Res Output", { AudioEngine.chooseOutputDevice(null); scanTick++ }) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Blz.surfaceHigh)
+                    .border(1.dp, Blz.line, RoundedCornerShape(12.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            dac.kind.label,
+                            color = Blaze.Amber,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            dac.deviceName,
+                            color = Blz.ink,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Blz.surface)
+                            .border(1.dp, Blz.line, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            "${dac.driver} • ${dac.maxSpecLabel}",
+                            color = Blz.ink,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+
+                Text(dac.detailNote, color = Blz.dim, fontSize = 11.5.sp)
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    dac.supportedRatesHz.forEach { hz ->
+                        val label = AudioFidelity.formatSampleRate(hz) ?: "$hz Hz"
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Blz.surface)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            Text(label, color = Blz.muted, fontSize = 10.5.sp)
+                        }
+                    }
+                }
+
+                Text(
+                    "Signal Path (${signalPath.spScore}/100 • ${signalPath.tier}): ${signalPath.pipelineStage}",
+                    color = if (signalPath.clipRisk) Blaze.Ember else Blz.muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+                signalPath.bottleneckNote?.let { note ->
+                    Text(note, color = Blaze.Ember, fontSize = 11.sp)
+                }
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Output device", color = Blz.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                val (scanSrc, scanHover) = rememberHovered()
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Blz.surfaceHigh)
+                        .hoverBackground(Blz.hover, scanHover, scanSrc)
+                        .clickable { scanTick++ }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text("Rescan DACs", color = Blz.ink, fontSize = 11.5.sp)
+                }
+            }
+
+            val selectedKey = if (AudioEngine.selectedOutputModule == null) {
+                "System Default"
+            } else {
+                outputs.firstOrNull {
+                    it.module == AudioEngine.selectedOutputModule &&
+                        it.deviceId == (AudioEngine.selectedDeviceId ?: "")
+                }?.let { "${it.moduleLabel} • ${it.deviceLabel}" } ?: AudioEngine.activeOutputLabel
+            }
+            val options = listOf("System Default") + outputs.map { "${it.moduleLabel} • ${it.deviceLabel}" }
+            Pills(options.distinct(), selectedKey) { picked ->
+                if (picked == "System Default") {
+                    AudioEngine.chooseOutputDevice(null)
+                } else {
+                    val match = outputs.firstOrNull { "${it.moduleLabel} • ${it.deviceLabel}" == picked }
+                    if (match != null) AudioEngine.chooseOutputDevice(match)
+                }
+            }
+
+            Text("Audio buffer", color = Blz.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            val bufferOptions = listOf(500, 1500, 3000, 5000)
+            Pills(
+                bufferOptions.map { "${it} ms" },
+                "${AudioEngine.bufferMs} ms",
+            ) { picked ->
+                picked.removeSuffix(" ms").toIntOrNull()?.let(AudioEngine::chooseBufferMs)
+            }
+        }
+    }
 }
 
 /**

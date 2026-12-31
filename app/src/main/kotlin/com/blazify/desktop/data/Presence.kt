@@ -7,6 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -66,6 +68,7 @@ object Presence {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val ipcMutex = Mutex()
     private val store = File(Store.folder, "presence")
     private val spotifyStore = File(Store.folder, "spotify_tracks")
     private val json = Json { ignoreUnknownKeys = true }
@@ -169,6 +172,9 @@ object Presence {
     }
 
     fun cachedSpotifyId(track: Track): String? {
+        SpotifyTrackCache.get(track.id, track.artist, track.title)?.spotifyId
+            ?.takeIf { it.length == 22 }
+            ?.let { return it }
         spotifyById[track.id]?.let { return it }
         val key = normalizeMetaKey(track.artist, track.title)
         return if (key.isNotBlank()) spotifyByMeta[key] else null
@@ -451,54 +457,69 @@ object Presence {
         lastUpdatedAtMs = System.currentTimeMillis()
         if (!enabled) return
         scope.launch {
-            if (!connected && !open()) return@launch
+            ipcMutex.withLock {
+                if (!connected && !open()) return@withLock
 
-            if (track == null || (!playing && !showWhenPaused)) {
-                send(buildJsonObject { put("pid", handle()) })
-                return@launch
+                // Re-read the latest desired state after acquiring the lock so rapid
+                // play/pause/seek transitions never send stale packets out of order.
+                val currentTrack = lastTrack
+                val currentPlaying = lastPlaying
+                val currentPos = lastPositionSeconds
+
+                if (currentTrack == null || (!currentPlaying && !showWhenPaused)) {
+                    send(buildJsonObject { put("pid", handle()) })
+                    return@withLock
+                }
+
+                // Send immediately with artwork so Discord renders without network delay;
+                // if Apple Music exact link resolves right after, quietly refresh once.
+                val cachedApple = appleMusicCache[currentTrack.id]
+                val activity = buildActivityJson(
+                    track = currentTrack,
+                    positionSeconds = currentPos,
+                    playing = currentPlaying,
+                    platform = platform,
+                    showArtwork = showArtwork,
+                    showLink = showLink,
+                    appleMusicUrl = cachedApple,
+                )
+
+                send(
+                    buildJsonObject {
+                        put("pid", handle())
+                        put("activity", activity)
+                    },
+                )
             }
 
-            // Send immediately with artwork so Discord renders without network delay;
-            // if Apple Music exact link resolves right after, quietly refresh once.
-            val cachedApple = appleMusicCache[track.id]
-            val activity = buildActivityJson(
-                track = track,
-                positionSeconds = positionSeconds,
-                playing = playing,
-                platform = platform,
-                showArtwork = showArtwork,
-                showLink = showLink,
-                appleMusicUrl = cachedApple,
-            )
-
-            send(
-                buildJsonObject {
-                    put("pid", handle())
-                    put("activity", activity)
-                },
-            )
-
-            if ((platform == Platform.AppleMusic && cachedApple == null && playing) ||
-                ((platform == Platform.Spotify || platform == Platform.Both) && cachedSpotifyId(track) == null && playing)
+            if (track != null && playing &&
+                ((platform == Platform.AppleMusic && appleMusicCache[track.id] == null) ||
+                    ((platform == Platform.Spotify || platform == Platform.Both) && cachedSpotifyId(track) == null))
             ) {
-                val resolvedApple = if (platform == Platform.AppleMusic && cachedApple == null) resolveAppleMusicUrl(track) else cachedApple
-                val resolvedSpotify = if (platform == Platform.Spotify || platform == Platform.Both) resolveSpotifyTrackId(track) else null
+                val resolvedApple = if (platform == Platform.AppleMusic && appleMusicCache[track.id] == null) resolveAppleMusicUrl(track) else appleMusicCache[track.id]
+                val resolvedSpotify = if (platform == Platform.Spotify || platform == Platform.Both) {
+                    SpotifyTrackCache.resolveSpotifyTrackId(track.id, track.artist, track.title)
+                        ?: resolveSpotifyTrackId(track)
+                } else null
                 if ((resolvedApple != null || resolvedSpotify != null) && lastTrack?.id == track.id && lastPlaying) {
-                    val refreshed = buildActivityJson(
-                        track = track,
-                        positionSeconds = positionSeconds + ((System.currentTimeMillis() - lastUpdatedAtMs) / 1000.0),
-                        playing = true,
-                        platform = platform,
-                        showArtwork = showArtwork,
-                        showLink = showLink,
-                        appleMusicUrl = resolvedApple,
-                    )
-                    send(
-                        buildJsonObject {
-                            put("pid", handle())
-                            put("activity", refreshed)
-                        },
-                    )
+                    ipcMutex.withLock {
+                        if (lastTrack?.id != track.id || !lastPlaying) return@withLock
+                        val refreshed = buildActivityJson(
+                            track = track,
+                            positionSeconds = positionSeconds + ((System.currentTimeMillis() - lastUpdatedAtMs) / 1000.0),
+                            playing = true,
+                            platform = platform,
+                            showArtwork = showArtwork,
+                            showLink = showLink,
+                            appleMusicUrl = resolvedApple,
+                        )
+                        send(
+                            buildJsonObject {
+                                put("pid", handle())
+                                put("activity", refreshed)
+                            },
+                        )
+                    }
                 }
             }
         }

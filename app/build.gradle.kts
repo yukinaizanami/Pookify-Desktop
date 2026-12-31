@@ -153,6 +153,13 @@ tasks.test {
 compose.desktop {
     application {
         mainClass = "com.blazify.desktop.MainKt"
+        jvmArgs(
+            "-XX:+UseG1GC",
+            "-XX:+UseStringDeduplication",
+            "-XX:MaxGCPauseMillis=50",
+            "-Xms128m",
+            "-Xmx512m",
+        )
 
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.AppImage, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
@@ -162,7 +169,8 @@ compose.desktop {
             // package with the same one is not an upgrade — apt looks at it,
             // sees the version already installed and does nothing, which reads
             // as the fix not working.
-            packageVersion = "0.0.10"
+            val isMacHost = System.getProperty("os.name").orEmpty().contains("mac", ignoreCase = true)
+            packageVersion = if (isMacHost) "1.0.11" else "0.0.11"
 
             // Parts of the runtime the packaged copy would otherwise leave out.
             //
@@ -223,6 +231,10 @@ compose.desktop {
             macOS {
                 bundleID = "com.pookify.desktop"
                 packageName = "Pookify"
+                iconFile.set(project.file("../packaging/pookify.icns"))
+                dmgPackageVersion = "1.0.11"
+                pkgPackageVersion = "1.0.11"
+                packageBuildVersion = "1.0.11"
             }
         }
     }

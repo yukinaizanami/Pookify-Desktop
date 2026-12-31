@@ -85,6 +85,10 @@ StartupWMClass=com-blazify-desktop-MainKt
 EOF
 
 mkdir -p "$(dirname "$OUT")"
+RUNTIME_ARG=()
+if [ -f "$CACHE/runtime-x86_64" ]; then
+    RUNTIME_ARG=(--runtime-file "$CACHE/runtime-x86_64")
+fi
 # Unpacked and run rather than mounted, so it works where FUSE doesn't.
-APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$TOOL" --no-appstream "$DIR" "$OUT" >/dev/null
+APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$TOOL" --no-appstream "${RUNTIME_ARG[@]}" "$DIR" "$OUT" >/dev/null
 echo "$OUT ($(du -h "$OUT" | cut -f1))"

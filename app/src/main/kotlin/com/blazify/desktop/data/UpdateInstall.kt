@@ -23,9 +23,10 @@ import kotlin.system.exitProcess
 object UpdateInstall {
 
     /** How this copy came to be on the machine, which decides what replaces it. */
-    enum class Kind { Deb, AppImage, WindowsSetup, Unknown }
+    enum class Kind { Deb, Rpm, AppImage, WindowsSetup, MacDmg, Unknown }
 
     private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
+    private val mac = System.getProperty("os.name").orEmpty().contains("mac", ignoreCase = true)
 
     /** The program that started this copy. */
     private val launcher: String? by lazy {
@@ -36,8 +37,10 @@ object UpdateInstall {
     val kind: Kind by lazy {
         when {
             windows -> Kind.WindowsSetup
+            mac -> Kind.MacDmg
             System.getenv("APPIMAGE") != null -> Kind.AppImage
-            launcher?.startsWith("/opt/blazify/") == true -> Kind.Deb
+            launcher?.startsWith("/opt/pookify/") == true || launcher?.startsWith("/opt/blazify/") == true ->
+                if (File("/usr/bin/rpm").exists() && !File("/usr/bin/dpkg").exists()) Kind.Rpm else Kind.Deb
             else -> Kind.Unknown
         }
     }
@@ -46,22 +49,26 @@ object UpdateInstall {
     fun pick(files: List<Updates.Download>): Updates.Download? =
         when (kind) {
             Kind.Deb -> files.firstOrNull { it.name.endsWith(".deb", ignoreCase = true) }
+            Kind.Rpm -> files.firstOrNull { it.name.endsWith(".rpm", ignoreCase = true) }
             Kind.AppImage -> files.firstOrNull { it.name.endsWith(".AppImage", ignoreCase = true) }
             Kind.WindowsSetup -> files.firstOrNull { it.name.endsWith(".exe", ignoreCase = true) }
+            Kind.MacDmg -> files.firstOrNull { it.name.endsWith(".dmg", ignoreCase = true) }
             Kind.Unknown -> null
         }
 
     /**
-     * Starts putting [file] in and closes Blazify. Returns a message only when it could not
-     * start, in which case Blazify stays open.
+     * Starts putting [file] in and closes Pookify. Returns a message only when it could not
+     * start, in which case Pookify stays open.
      */
     fun start(file: File): String? {
         val started =
             runCatching {
                 when (kind) {
                     Kind.Deb -> afterClosing(file, debSteps(file))
+                    Kind.Rpm -> afterClosing(file, rpmSteps(file))
                     Kind.AppImage -> afterClosing(file, appImageSteps(file))
                     Kind.WindowsSetup -> windowsSetup(file)
+                    Kind.MacDmg -> return "Open the downloaded disk image in ${file.parent} to finish updating."
                     Kind.Unknown -> return "This copy has to be updated by hand: the file is in ${file.parent}."
                 }
             }
@@ -80,7 +87,17 @@ object UpdateInstall {
         // version opens. Should the password be refused, the old version opens again instead.
         return """
             pkexec env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades ${quote(file.absolutePath)}
-            exec ${quote(launcher ?: "/opt/blazify/bin/Blazify")}
+            exec ${quote(launcher ?: "/opt/pookify/bin/Pookify")}
+        """.trimIndent()
+    }
+
+    private fun rpmSteps(file: File): String {
+        if (File("/usr/bin/pkexec").exists().not() && File("/bin/pkexec").exists().not()) {
+            error("there is nothing here to ask for the password. Install it with: sudo dnf install \"${file.absolutePath}\"")
+        }
+        return """
+            pkexec dnf install -y ${quote(file.absolutePath)} || pkexec rpm -Uvh --replacepkgs ${quote(file.absolutePath)}
+            exec ${quote(launcher ?: "/opt/pookify/bin/Pookify")}
         """.trimIndent()
     }
 

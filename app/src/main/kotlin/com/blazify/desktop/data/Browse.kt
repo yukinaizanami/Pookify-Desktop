@@ -27,25 +27,27 @@ object Browse {
 
     /** A web address. */
     fun open(url: String) {
-        if (viaDesktop(url) { desktop, uri -> desktop.browse(uri) }) return
+        if (viaDesktop(Desktop.Action.BROWSE, url) { desktop, uri -> desktop.browse(uri) }) return
         fallback(url)
     }
 
     /** A mailto address, which the mail action understands better than the browser one. */
     fun mail(url: String) {
-        if (viaDesktop(url) { desktop, uri -> desktop.mail(uri) }) return
+        if (viaDesktop(Desktop.Action.MAIL, url) { desktop, uri -> desktop.mail(uri) }) return
         // Some desktops register a browser for mailto and no mail action at all.
-        if (viaDesktop(url) { desktop, uri -> desktop.browse(uri) }) return
+        if (viaDesktop(Desktop.Action.BROWSE, url) { desktop, uri -> desktop.browse(uri) }) return
         fallback(url)
     }
 
     private inline fun viaDesktop(
+        requiredAction: Desktop.Action,
         url: String,
         action: (Desktop, URI) -> Unit,
     ): Boolean =
         runCatching {
             if (!Desktop.isDesktopSupported()) return false
             val desktop = Desktop.getDesktop()
+            if (!desktop.isSupported(requiredAction)) return false
             action(desktop, URI(url))
             true
         }.getOrDefault(false)

@@ -73,29 +73,25 @@ fun ConnectionsSettingsSection(
     section("Recognising a song from the air", null) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                "The \"What's this\" button on the home page listens through the " +
-                    "microphone for ten seconds and asks a service what it heard. The " +
-                    "listening happens here; the recognising does not — fingerprinting " +
-                    "audio is a hard problem somebody else has solved properly.",
+                "The \"What's this\" button listens through the microphone and runs progressive " +
+                    "acoustic fingerprinting (at 4.2 s, 8.0 s, and 12.0 s) directly against Shazam — " +
+                    "no API key or external token is required.",
                 color = Blz.dim, fontSize = 12.sp, lineHeight = 18.sp,
             )
-            // The token is the listener's own, for the same reason the Last.fm
-            // key is: one shipped inside an open repository is a token anybody
-            // can lift, and a quota spent by strangers is a feature that stops
-            // working for everybody at once.
-            Entry("Token", "From audd.io", Recognise.token, onValue = Recognise::chooseToken)
             Text(
                 if (!Recognise.canListen) {
-                    "This machine has no microphone that can be opened, so there is nothing " +
-                        "to listen with."
-                } else if (Recognise.ready) {
-                    "Ready. Press \"What's this\" on the home page while music is playing " +
-                        "near you."
+                    "This machine has no microphone input that can be opened right now."
                 } else {
-                    "Get a free token at audd.io — it takes a minute and it stays yours."
+                    "Ready (${Recognise.history.size} recognised track${if (Recognise.history.size == 1) "" else "s"} in history). " +
+                        "Press \"What's this\" on Home or Explore while music is playing near you."
                 },
-                color = Blz.dim, fontSize = 11.5.sp, lineHeight = 17.sp,
+                color = if (Recognise.canListen) Blz.muted else Blz.dim,
+                fontSize = 11.5.sp,
+                lineHeight = 17.sp,
             )
+            if (Recognise.history.isNotEmpty()) {
+                Pill("Clear recognition history", filled = false, onClick = Recognise::clearHistory)
+            }
         }
     }
 

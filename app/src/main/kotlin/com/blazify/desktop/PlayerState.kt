@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.blazify.desktop.audio.AudioEngine
+import com.blazify.desktop.audio.AudioFidelity
+import com.blazify.desktop.audio.AudioFidelity.asFidelityMeta
 import com.blazify.desktop.data.Cache
 import com.blazify.desktop.data.Catalogue
 import com.blazify.desktop.data.Downloads
@@ -852,6 +854,7 @@ object PlayerState {
         }
         if (onDisk != null) {
             offlineHops = 0
+            AudioFidelity.setLocalTrack(onDisk)
             AudioEngine.play(onDisk)
             applySpeed(track)
             fadeUp()
@@ -861,6 +864,7 @@ object PlayerState {
         }
 
         if (known != null) {
+            AudioFidelity.setStreamTrack(null)
             AudioEngine.play(known)
             applySpeed(track)
             fadeUp()
@@ -881,6 +885,7 @@ object PlayerState {
         // song asks again.
         readyNext?.takeIf { it.first == track.id }?.let { (_, ready) ->
             readyNext = null
+            AudioFidelity.setStreamTrack(ready.asFidelityMeta())
             AudioEngine.play(ready.url, ready.userAgent)
             applySpeed(track)
             fadeUp()
@@ -901,6 +906,7 @@ object PlayerState {
             found.fold(
                 onSuccess = {
                     offlineHops = 0
+                    AudioFidelity.setStreamTrack(it.asFidelityMeta())
                     AudioEngine.play(it.url, it.userAgent)
                     applySpeed(track)
                     fadeUp()

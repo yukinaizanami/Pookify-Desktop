@@ -44,13 +44,66 @@ object ThemeState {
     /**
      * Whether to draw dark right now.
      *
-     * There is no cross-platform way to ask the desktop, so System resolves to
-     * dark — a music player is a dark-first thing, and anyone who disagrees is
-     * one click from pinning it.
+     * For [ThemeMode.System], queries the OS appearance (macOS, Windows, Linux
+     * GNOME/GTK) with a short cache so recompositions never block on a process.
      */
     fun isDark(): Boolean = when (mode) {
-        ThemeMode.System -> true
+        ThemeMode.System -> detectSystemDark()
         ThemeMode.Dark -> true
         ThemeMode.Light -> false
+    }
+
+    @Volatile private var cachedSystemDark: Boolean = true
+    @Volatile private var lastDetectMs: Long = 0L
+    private const val DETECT_TTL_MS = 10_000L
+
+    private fun detectSystemDark(): Boolean {
+        val now = System.currentTimeMillis()
+        if (lastDetectMs != 0L && now - lastDetectMs < DETECT_TTL_MS) {
+            return cachedSystemDark
+        }
+        val os = System.getProperty("os.name").orEmpty().lowercase()
+        val detected = runCatching {
+            when {
+                os.contains("mac") -> {
+                    val out = runCommand("defaults", "read", "-g", "AppleInterfaceStyle")
+                    out.contains("dark", ignoreCase = true)
+                }
+                os.contains("win") -> {
+                    val out = runCommand(
+                        "reg", "query",
+                        """HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize""",
+                        "/v", "AppsUseLightTheme",
+                    )
+                    // 0x0 = dark, 0x1 = light
+                    !out.contains("0x1")
+                }
+                else -> {
+                    val gsettings = runCommand("gsettings", "get", "org.gnome.desktop.interface", "color-scheme")
+                    when {
+                        gsettings.contains("prefer-dark", ignoreCase = true) -> true
+                        gsettings.contains("prefer-light", ignoreCase = true) -> false
+                        else -> {
+                            val gtk = System.getenv("GTK_THEME").orEmpty()
+                            if (gtk.contains("dark", ignoreCase = true)) true
+                            else if (gtk.contains("light", ignoreCase = true)) false
+                            else true
+                        }
+                    }
+                }
+            }
+        }.getOrDefault(true)
+        cachedSystemDark = detected
+        lastDetectMs = now
+        return detected
+    }
+
+    private fun runCommand(vararg cmd: String): String {
+        val proc = ProcessBuilder(*cmd)
+            .redirectErrorStream(true)
+            .start()
+        val text = proc.inputStream.bufferedReader().readText()
+        proc.waitFor()
+        return text
     }
 }

@@ -13,6 +13,7 @@ import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
 import com.blazify.desktop.data.Levelling
 import com.blazify.desktop.data.Listening
 import uk.co.caprica.vlcj.player.component.AudioPlayerComponent
+import java.util.prefs.Preferences
 
 /**
  * Blazify Project (C) 2026
@@ -83,6 +84,30 @@ object AudioEngine {
     var buffering by mutableStateOf(false)
         private set
 
+    private val prefs = Preferences.userRoot().node("com/blazify/desktop/audio")
+
+    data class OutputChoice(val module: String, val moduleLabel: String, val deviceId: String, val deviceLabel: String)
+
+    var bufferMs by mutableStateOf(prefs.getInt("bufferMs", 1500).coerceIn(300, 10_000))
+        private set
+    var selectedOutputModule by mutableStateOf(prefs.get("outputModule", "").ifBlank { null })
+        private set
+    var selectedDeviceId by mutableStateOf(prefs.get("deviceId", "").ifBlank { null })
+        private set
+    var activeOutputModule by mutableStateOf<String?>(null)
+        private set
+    var activeOutputLabel by mutableStateOf("System Default")
+        private set
+
+    var liveCodec by mutableStateOf<String?>(null)
+        private set
+    var liveSampleRateHz by mutableStateOf<Int?>(null)
+        private set
+    var liveChannels by mutableStateOf<Int?>(null)
+        private set
+    var liveBitrateKbps by mutableStateOf<Int?>(null)
+        private set
+
     /** True when the player has gone quiet while it was supposed to be playing. */
     var stalled by mutableStateOf(false)
         private set
@@ -139,7 +164,10 @@ object AudioEngine {
     private val component: AudioPlayerComponent by lazy {
         useBundledLibrary()
         AudioPlayerComponent(uk.co.caprica.vlcj.factory.MediaPlayerFactory(*startup()))
-            .also { it.mediaPlayer().events().addMediaPlayerEventListener(Listener) }
+            .also {
+                it.mediaPlayer().events().addMediaPlayerEventListener(Listener)
+                applyPreferredOutput(it.mediaPlayer())
+            }
     }
 
     /**
@@ -191,8 +219,31 @@ object AudioEngine {
      */
     private fun useBundledLibrary() {
         runCatching {
-            if (System.getProperty("os.name").orEmpty().startsWith("Windows")) useWindowsCopy() else useLinuxCopy()
+            val os = System.getProperty("os.name").orEmpty()
+            when {
+                os.startsWith("Windows", ignoreCase = true) -> useWindowsCopy()
+                os.contains("Mac", ignoreCase = true) || os.contains("Darwin", ignoreCase = true) -> useMacCopy()
+                else -> useLinuxCopy()
+            }
         }
+    }
+
+    private fun useMacCopy() {
+        val candidates = listOf(
+            "/Applications/VLC.app/Contents/MacOS/lib",
+            "/opt/homebrew/lib",
+            "/usr/local/lib",
+        )
+        val libDir = candidates.firstOrNull {
+            java.io.File(it, "libvlc.dylib").exists() || java.io.File(it, "libvlc.5.dylib").exists()
+        } ?: return
+        com.sun.jna.NativeLibrary.addSearchPath("vlc", libDir)
+        System.setProperty("jna.library.path", libDir)
+        val plugins = listOf(
+            "/Applications/VLC.app/Contents/MacOS/plugins",
+            "$libDir/vlc/plugins",
+        ).firstOrNull { java.io.File(it).isDirectory } ?: return
+        uk.co.caprica.vlcj.binding.lib.LibC.INSTANCE.setenv("VLC_PLUGIN_PATH", plugins, 1)
     }
 
     private fun useWindowsCopy() {
@@ -319,6 +370,7 @@ object AudioEngine {
             stalled = false
             startedAt = System.nanoTime()
             unmute(mediaPlayer)
+            refreshTrackTelemetry(mediaPlayer)
         }
 
         /**
@@ -372,6 +424,7 @@ object AudioEngine {
 
         override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
             anchorAt(newTime / 1000.0)
+            if (liveSampleRateHz == null) refreshTrackTelemetry(mediaPlayer)
         }
 
         override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) {
@@ -406,6 +459,80 @@ object AudioEngine {
         runCatching { player.audio().setEqualizer(curve) }
     }
 
+    fun availableOutputs(): List<OutputChoice> = runCatching {
+        val list = mutableListOf<OutputChoice>()
+        component.mediaPlayerFactory().audio().audioOutputs().forEach { output ->
+            val modName = output.name.orEmpty()
+            val modDesc = output.description.orEmpty().ifBlank { modName }
+            if (output.devices.isEmpty()) {
+                list += OutputChoice(modName, modDesc, "", "$modDesc (Default)")
+            } else {
+                output.devices.forEach { dev ->
+                    list += OutputChoice(
+                        module = modName,
+                        moduleLabel = modDesc,
+                        deviceId = dev.deviceId.orEmpty(),
+                        deviceLabel = dev.longName.orEmpty().ifBlank { dev.deviceId.orEmpty() },
+                    )
+                }
+            }
+        }
+        list
+    }.getOrDefault(emptyList())
+
+    fun chooseOutputDevice(choice: OutputChoice?) {
+        selectedOutputModule = choice?.module
+        selectedDeviceId = choice?.deviceId
+        runCatching {
+            prefs.put("outputModule", choice?.module.orEmpty())
+            prefs.put("deviceId", choice?.deviceId.orEmpty())
+        }
+        runCatching {
+            val audio = player.audio()
+            if (choice == null) {
+                activeOutputModule = null
+                activeOutputLabel = "System Default"
+                audio.setOutput(null)
+            } else {
+                if (choice.module.isNotBlank()) audio.setOutput(choice.module)
+                if (choice.deviceId.isNotBlank()) audio.setOutputDevice(choice.module, choice.deviceId)
+                activeOutputModule = choice.module
+                activeOutputLabel = "${choice.moduleLabel} • ${choice.deviceLabel}"
+            }
+        }
+    }
+
+    fun chooseBufferMs(ms: Int) {
+        bufferMs = ms.coerceIn(300, 10_000)
+        runCatching { prefs.putInt("bufferMs", bufferMs) }
+    }
+
+    private fun applyPreferredOutput(mediaPlayer: MediaPlayer) {
+        val mod = selectedOutputModule ?: return
+        val devId = selectedDeviceId
+        runCatching {
+            mediaPlayer.audio().setOutput(mod)
+            if (!devId.isNullOrBlank()) mediaPlayer.audio().setOutputDevice(mod, devId)
+            val matched = component.mediaPlayerFactory().audio().audioOutputs()
+                .firstOrNull { it.name == mod }
+            val devLabel = matched?.devices?.firstOrNull { it.deviceId == devId }?.longName
+            activeOutputModule = mod
+            activeOutputLabel = listOfNotNull(matched?.description ?: mod, devLabel).joinToString(" • ")
+        }
+    }
+
+    private fun refreshTrackTelemetry(mediaPlayer: MediaPlayer) {
+        runCatching {
+            val audioTrack = mediaPlayer.media().info()?.audioTracks()?.firstOrNull() ?: return@runCatching
+            liveCodec = audioTrack.codecName()?.takeIf { it.isNotBlank() }
+                ?: audioTrack.originalCodecName()?.takeIf { it.isNotBlank() }
+            liveSampleRateHz = audioTrack.rate().takeIf { it > 0 }
+            liveChannels = audioTrack.channels().takeIf { it > 0 }
+            liveBitrateKbps = audioTrack.bitRate().takeIf { it > 0 }?.let { it / 1000 }
+            AudioFidelity.onLiveTelemetry()
+        }
+    }
+
     /**
      * Play from a point rather than the start.
      *
@@ -424,6 +551,10 @@ object AudioEngine {
     private var resumeAt: Double? = null
 
     fun play(mrl: String, userAgent: String? = null) {
+        liveCodec = null
+        liveSampleRateHz = null
+        liveChannels = null
+        liveBitrateKbps = null
         error = null
         loading = true
         resumeAt = null
@@ -440,7 +571,8 @@ object AudioEngine {
         val options = buildList {
             userAgent?.let { add(":http-user-agent=$it") }
             // Enough held ahead that a hiccup on the line is not a silence.
-            add(":network-caching=1500")
+            add(":network-caching=$bufferMs")
+            add(":file-caching=$bufferMs")
         }.toTypedArray()
         runCatching { player.media().play(mrl, *options) }
             .onFailure {

@@ -3,75 +3,65 @@ package com.blazify.desktop.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import io.ktor.client.request.forms.MultiPartFormDataContent
-import io.ktor.client.request.forms.formData
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.Headers
-import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import java.io.ByteArrayInputStream
-import java.io.File
-import javax.sound.sampled.AudioFileFormat
+import kotlinx.serialization.Serializable
+import java.io.ByteArrayOutputStream
 import javax.sound.sampled.AudioFormat
-import javax.sound.sampled.AudioInputStream
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
 import javax.sound.sampled.TargetDataLine
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
- */
-
-/**
- * What is that.
  *
- * The one question a music player cannot normally answer, because the song is
- * coming out of somebody else's speakers — a café, a car, a television in the
- * next room. Ten seconds through the microphone is enough for a service to
- * recognise, and then it is an ordinary song that can be found and played
- * here like any other.
- *
- * The listening is done by this machine and the recognising is not. Nothing
- * here fingerprints audio: that is a hard, patented, well-solved problem, and
- * the honest thing is to send ten seconds to somebody who has solved it rather
- * than pretend to.
- *
- * The token is the listener's own. One shipped inside an open repository is a
- * token anybody can lift, and a quota that gets used up is a feature that
- * stops working for everybody at once.
+ * Key-free progressive acoustic song recognition (Shazam DejaVu FFT engine):
+ * - Captures mono PCM from the system microphone (trying 44.1 kHz, 48 kHz, or 16 kHz)
+ * - Runs progressive probes at 4.2 s and 8.0 s while recording continues, falling back
+ *   to the full 12.0 s sample only if needed
+ * - Stores local recognition history and remembers matched Spotify track metadata
  */
 object Recognise {
 
-    private val store: File get() = File(Store.folder, "recognise")
+    private const val HISTORY_FILE = "recognise-history.json"
+    private const val MAX_HISTORY = 30
+    private const val MAX_RECORDING_MS = 10_500L
+    private const val STAGE_1_MS = 3_200L
+    private const val STAGE_2_MS = 6_500L
+    private const val SILENCE_PEAK_THRESHOLD = 45
 
-    var token by mutableStateOf(runCatching { store.readText().trim() }.getOrDefault(""))
+    private val CANDIDATE_RATES = listOf(44100f, 48000f, 16000f)
+
+    /** Built-in acoustic recognition requires no external API key. */
+    val ready: Boolean = true
+
+    /** Whether any supported microphone capture line can be opened on this machine. */
+    val canListen: Boolean
+        get() = bestSupportedFormat() != null
+
+    var stageLabel by mutableStateOf("Listening…")
         private set
 
-    val ready: Boolean get() = token.isNotBlank()
+    var history by mutableStateOf(Store.read<Heard>(HISTORY_FILE))
+        private set
 
-    fun chooseToken(value: String) {
-        token = value.trim()
-        runCatching { store.writeText(token) }
-    }
-
-    /** Whether this machine has anything to listen with. */
-    val canListen: Boolean
-        get() = runCatching {
-            AudioSystem.isLineSupported(DataLine.Info(TargetDataLine::class.java, FORMAT))
-        }.getOrDefault(false)
-
-    /** What came back, when something did. */
+    @Serializable
     data class Heard(
         val title: String,
         val artist: String,
-        val album: String?,
-        val artwork: String?,
+        val album: String? = null,
+        val artwork: String? = null,
+        val genre: String? = null,
+        val releaseDate: String? = null,
+        val spotifyUrl: String? = null,
+        val youtubeVideoId: String? = null,
+        val isrc: String? = null,
+        val recognizedAt: Long = System.currentTimeMillis(),
     )
 
     sealed interface Answer {
@@ -80,109 +70,155 @@ object Recognise {
         data class Trouble(val why: String) : Answer
     }
 
-    /**
-     * Listen for a few seconds, then ask.
-     *
-     * Ten, which is what these services want: shorter and a chorus can be all
-     * drums, longer and somebody is holding a laptop towards a speaker for an
-     * uncomfortable length of time.
-     */
-    suspend fun listen(seconds: Int = 10): Answer = withContext(Dispatchers.IO) {
-        if (!ready) return@withContext Answer.Trouble("No recognition service set up yet")
+    fun clearHistory() {
+        history = emptyList()
+        Store.write(HISTORY_FILE, history)
+    }
 
-        val recorded = runCatching { record(seconds) }
-            .getOrElse { return@withContext Answer.Trouble("Couldn't use the microphone") }
-            ?: return@withContext Answer.Trouble("Couldn't use the microphone")
+    private fun recordHit(song: Heard) {
+        val updated = (listOf(song) + history.filterNot {
+            it.title.equals(song.title, ignoreCase = true) &&
+                it.artist.equals(song.artist, ignoreCase = true)
+        }).take(MAX_HISTORY)
+        history = updated
+        Store.write(HISTORY_FILE, updated)
+    }
 
-        val reply = runCatching {
-            LyricsProviders.http.post("https://api.audd.io/") {
-                setBody(
-                    MultiPartFormDataContent(
-                        formData {
-                            append("api_token", token)
-                            append("return", "apple_music,spotify")
-                            append(
-                                "file", recorded,
-                                Headers.build {
-                                    append(HttpHeaders.ContentType, "audio/wav")
-                                    append(HttpHeaders.ContentDisposition, "filename=\"heard.wav\"")
-                                },
+    suspend fun listen(): Answer = withContext(Dispatchers.IO) {
+        val format = bestSupportedFormat()
+            ?: return@withContext Answer.Trouble("No microphone input is available")
+
+        val info = DataLine.Info(TargetDataLine::class.java, format)
+        val line = runCatching { (AudioSystem.getLine(info) as TargetDataLine).apply { open(format); start() } }
+            .getOrElse { return@withContext Answer.Trouble("Couldn't open the microphone: ${it.message ?: "permission or device busy"}") }
+
+        val sampleRate = format.sampleRate.toInt()
+        val captured = ByteArrayOutputStream(sampleRate * 2 * 12)
+        val chunk = ByteArray(4096)
+        var earlyHit: Heard? = null
+        var lastError: Throwable? = null
+        var activeProbe: Deferred<Result<Heard>>? = null
+        var stage1Sent = false
+        var stage2Sent = false
+
+        stageLabel = "Listening…"
+
+        try {
+            coroutineScope {
+                val startTime = System.currentTimeMillis()
+                try {
+                    while (isActive) {
+                        val elapsed = System.currentTimeMillis() - startTime
+                        if (elapsed >= MAX_RECORDING_MS) break
+
+                        val read = line.read(chunk, 0, chunk.size)
+                        if (read > 0) captured.write(chunk, 0, read)
+
+                        val probe = activeProbe
+                        if (probe != null && probe.isCompleted) {
+                            activeProbe = null
+                            probe.await().fold(
+                                onSuccess = { earlyHit = it },
+                                onFailure = { lastError = it },
                             )
-                        },
-                    ),
-                )
-            }.bodyAsText()
-        }.getOrElse { return@withContext Answer.Trouble("Couldn't reach the recognition service") }
+                            if (earlyHit != null) break
+                        }
 
-        runCatching {
-            val body = LyricsProviders.json.parseToJsonElement(reply).jsonObject
-            when (body["status"]?.jsonPrimitive?.content) {
-                "success" -> {
-                    val song = body["result"]?.jsonObject
-                        ?: return@runCatching Answer.Unknown
-                    Answer.Found(
-                        Heard(
-                            title = song["title"]?.jsonPrimitive?.content ?: return@runCatching Answer.Unknown,
-                            artist = song["artist"]?.jsonPrimitive?.content.orEmpty(),
-                            album = song["album"]?.jsonPrimitive?.content,
-                            artwork = song["apple_music"]?.jsonObject
-                                ?.get("artwork")?.jsonObject
-                                ?.get("url")?.jsonPrimitive?.content
-                                ?.replace("{w}", "400")?.replace("{h}", "400"),
-                        ),
+                        if (activeProbe == null) {
+                            if (!stage1Sent && elapsed >= STAGE_1_MS) {
+                                stage1Sent = true
+                                val snapshot = captured.toByteArray()
+                                val (_, peak) = ShazamFingerprinter.computeRmsAndPeak(snapshot)
+                                if (peak >= SILENCE_PEAK_THRESHOLD) {
+                                    stageLabel = "Matching sample…"
+                                    activeProbe = async(Dispatchers.Default) {
+                                        querySnapshot(snapshot, sampleRate)
+                                    }
+                                }
+                            } else if (!stage2Sent && elapsed >= STAGE_2_MS) {
+                                stage2Sent = true
+                                val snapshot = captured.toByteArray()
+                                val (_, peak) = ShazamFingerprinter.computeRmsAndPeak(snapshot)
+                                if (peak >= SILENCE_PEAK_THRESHOLD) {
+                                    stageLabel = "Matching extended sample…"
+                                    activeProbe = async(Dispatchers.Default) {
+                                        querySnapshot(snapshot, sampleRate)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    runCatching { line.stop() }
+                    runCatching { line.close() }
+                }
+
+                if (earlyHit == null && activeProbe != null) {
+                    stageLabel = "Finishing match…"
+                    activeProbe!!.await().fold(
+                        onSuccess = { earlyHit = it },
+                        onFailure = { lastError = it },
                     )
                 }
-                // The service says plainly when a token is wrong or spent, and
-                // that is worth passing on rather than reporting as silence.
-                "error" -> Answer.Trouble(
-                    body["error"]?.jsonObject?.get("error_message")?.jsonPrimitive?.content
-                        ?: "The recognition service refused",
-                )
-                else -> Answer.Unknown
+
+                if (earlyHit == null) {
+                    val fullPcm = captured.toByteArray()
+                    val (_, fullPeak) = ShazamFingerprinter.computeRmsAndPeak(fullPcm)
+                    if (fullPeak < SILENCE_PEAK_THRESHOLD) {
+                        return@coroutineScope Answer.Trouble(
+                            "No audio detected. Move the microphone closer to the speaker and try again.",
+                        )
+                    }
+                    stageLabel = "Matching full sample…"
+                    val finalResult = querySnapshot(fullPcm, sampleRate)
+                    finalResult.fold(
+                        onSuccess = { hit -> earlyHit = hit },
+                        onFailure = { err -> lastError = err },
+                    )
+                }
+
+                val match = earlyHit
+                if (match != null) {
+                    recordHit(match)
+                    val spotifyId = match.spotifyUrl?.let { SpotifyTrackCache.parseTrackId(it) }
+                    if (!spotifyId.isNullOrBlank()) {
+                        val keyId = match.youtubeVideoId
+                            ?: "shazam:${SpotifyTrackCache.normalizeMetaKey(match.artist, match.title)}"
+                        Presence.rememberSpotifyTrack(keyId, spotifyId, match.title, match.artist)
+                    }
+                    return@coroutineScope Answer.Found(match)
+                }
+
+                val message = lastError?.message.orEmpty()
+                if (message.contains("No match", ignoreCase = true)) {
+                    Answer.Unknown
+                } else {
+                    Answer.Trouble(message.ifBlank { "No match found" })
+                }
             }
-        }.getOrDefault(Answer.Unknown)
-    }
-
-    /**
-     * Ten seconds of whatever this machine can hear, as an ordinary sound file.
-     *
-     * Mono, sixteen bits, forty-four thousand times a second — what a
-     * recogniser wants and no more. Recording in stereo at studio rates would
-     * treble the upload for information nothing downstream looks at.
-     */
-    private fun record(seconds: Int): ByteArray? {
-        val info = DataLine.Info(TargetDataLine::class.java, FORMAT)
-        if (!AudioSystem.isLineSupported(info)) return null
-
-        val line = AudioSystem.getLine(info) as TargetDataLine
-        line.open(FORMAT)
-        line.start()
-
-        val wanted = FORMAT.frameSize * FORMAT.frameRate.toInt() * seconds
-        val heard = java.io.ByteArrayOutputStream(wanted)
-        val chunk = ByteArray(4096)
-        val until = System.currentTimeMillis() + seconds * 1000L
-        while (System.currentTimeMillis() < until) {
-            val read = line.read(chunk, 0, chunk.size)
-            if (read > 0) heard.write(chunk, 0, read)
+        } finally {
+            runCatching { line.stop() }
+            runCatching { line.close() }
         }
-        line.stop()
-        line.close()
-
-        val raw = heard.toByteArray()
-        if (raw.isEmpty()) return null
-
-        // Wrapped as a wav rather than sent bare: the header is what tells the
-        // other end the rate and the width, and without it ten seconds of
-        // audio is ten seconds of unlabelled numbers.
-        val wrapped = java.io.ByteArrayOutputStream()
-        AudioSystem.write(
-            AudioInputStream(ByteArrayInputStream(raw), FORMAT, raw.size.toLong() / FORMAT.frameSize),
-            AudioFileFormat.Type.WAVE,
-            wrapped,
-        )
-        return wrapped.toByteArray()
     }
 
-    private val FORMAT = AudioFormat(44100f, 16, 1, true, false)
+    private suspend fun querySnapshot(rawPcm: ByteArray, sampleRateHz: Int): Result<Heard> {
+        val conditioned16k = ShazamFingerprinter.resampleAndCondition16kMono(rawPcm, sampleRateHz)
+        if (conditioned16k.size < 3200) {
+            return Result.failure(IllegalStateException("Sample too short"))
+        }
+        val durationMs = ((conditioned16k.size / 2) * 1000L) / 16_000L
+        val signature = ShazamFingerprinter.signatureFrom16kPcm(conditioned16k)
+        return ShazamApiClient.recognize(signature, durationMs)
+    }
+
+    private fun bestSupportedFormat(): AudioFormat? =
+        CANDIDATE_RATES.firstNotNullOfOrNull { rate ->
+            val candidate = AudioFormat(rate, 16, 1, true, false)
+            if (runCatching { AudioSystem.isLineSupported(DataLine.Info(TargetDataLine::class.java, candidate)) }.getOrDefault(false)) {
+                candidate
+            } else {
+                null
+            }
+        }
 }

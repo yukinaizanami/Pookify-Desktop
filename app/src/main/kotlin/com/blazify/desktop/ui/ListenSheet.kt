@@ -42,8 +42,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blazify.desktop.PlayerState
+import com.blazify.desktop.data.Browse
 import com.blazify.desktop.data.Catalogue
 import com.blazify.desktop.data.Recognise
+import com.blazify.desktop.data.Track
 import kotlinx.coroutines.launch
 
 /**
@@ -75,7 +77,7 @@ fun ListenSheet(onDismiss: () -> Unit) {
 
     // Starts on its own. Pressing a button to open this and another to begin
     // is asking twice for one thing.
-    LaunchedEffect(Unit) { if (Recognise.ready && Recognise.canListen) ask() }
+    LaunchedEffect(Unit) { if (Recognise.canListen) ask() }
 
     Box(
         Modifier
@@ -102,16 +104,6 @@ fun ListenSheet(onDismiss: () -> Unit) {
                     onDismiss,
                 )
 
-                !Recognise.ready -> Explain(
-                    "Set up recognition first",
-                    "Recognising a song from the air is done by a service, not by this " +
-                        "application — it takes a free token from audd.io, which goes in " +
-                        "Settings › Connections. The token is yours: one shipped inside the " +
-                        "app would be one anybody could lift, and a spent quota would break " +
-                        "this for everybody at once.",
-                    onDismiss,
-                )
-
                 listening -> Listening()
 
                 else -> when (val found = answer) {
@@ -124,7 +116,7 @@ fun ListenSheet(onDismiss: () -> Unit) {
                     )
                     else -> Explain(
                         "Nothing recognised",
-                        "Ten seconds wasn't enough, or the song isn't one the service knows. " +
+                        "Twelve seconds wasn't enough, or the song isn't in the Shazam catalogue. " +
                             "Closer to the speaker and away from talking usually does it.",
                         onDismiss,
                         onAgain = ::ask,
@@ -164,9 +156,9 @@ private fun Listening() {
             Icon(Icons.Rounded.Mic, null, Modifier.size(32.dp), tint = Blaze.OnAmber)
         }
     }
-    Text("Listening…", color = Blz.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    Text(Recognise.stageLabel, color = Blz.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     Text(
-        "Hold this near the music for a few seconds.",
+        "Progressive smart matching checks at 4s, 8s and 12s — no API key needed.",
         color = Blz.muted, fontSize = 12.5.sp, textAlign = TextAlign.Center,
     )
 }
@@ -186,27 +178,47 @@ private fun Found(song: Recognise.Heard, onDismiss: () -> Unit) {
             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         Text(
-            listOfNotNull(song.artist.takeIf { it.isNotBlank() }, song.album)
-                .joinToString("  ·  "),
+            listOfNotNull(
+                song.artist.takeIf { it.isNotBlank() },
+                song.album,
+                song.genre,
+            ).joinToString("  ·  "),
             color = Blz.muted, fontSize = 13.sp, textAlign = TextAlign.Center,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
 
-    // The point of recognising it here rather than anywhere else: it can be
-    // played straight away, in the thing that heard it.
-    Pill(if (looking) "Finding it…" else "Play it", filled = true) {
-        if (looking) return@Pill
-        looking = true
-        scope.launch {
-            val found = Catalogue.search("${song.title} ${song.artist}".trim())
-                .getOrDefault(emptyList())
-                .firstOrNull()
-            looking = false
-            if (found != null) {
-                PlayerState.startRadio(found)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Pill(if (looking) "Finding it…" else "Play it", filled = true) {
+            if (looking) return@Pill
+            val videoId = song.youtubeVideoId
+            if (!videoId.isNullOrBlank()) {
+                PlayerState.startRadio(
+                    Track(
+                        id = videoId,
+                        title = song.title,
+                        artist = song.artist,
+                        thumbnail = song.artwork,
+                        durationSeconds = null,
+                    ),
+                )
                 onDismiss()
+                return@Pill
             }
+            looking = true
+            scope.launch {
+                val found = Catalogue.search("${song.title} ${song.artist}".trim())
+                    .getOrDefault(emptyList())
+                    .firstOrNull()
+                looking = false
+                if (found != null) {
+                    PlayerState.startRadio(found)
+                    onDismiss()
+                }
+            }
+        }
+        song.spotifyUrl?.let { url ->
+            Pill("Spotify", filled = false) { Browse.open(url) }
         }
     }
     Pill("Close", filled = false, onClick = onDismiss)

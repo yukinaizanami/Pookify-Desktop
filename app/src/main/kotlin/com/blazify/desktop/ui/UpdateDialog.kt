@@ -78,11 +78,14 @@ fun UpdateDialog() {
                 ready ->
                     Text(
                         when (UpdateInstall.kind) {
-                            UpdateInstall.Kind.Deb ->
+                            UpdateInstall.Kind.Deb, UpdateInstall.Kind.Rpm ->
                                 "Pookify will close, ask for your password in the system's own " +
                                     "window, install the new version and open again."
                             UpdateInstall.Kind.AppImage ->
                                 "Pookify will close, swap in the new version and open again."
+                            UpdateInstall.Kind.MacDmg ->
+                                "The new disk image has been downloaded and opened — drag Pookify " +
+                                    "into Applications to finish updating."
                             UpdateInstall.Kind.WindowsSetup ->
                                 "Pookify will close and the setup for the new version will open; " +
                                     "when it has finished, Pookify opens again. Your library and " +
