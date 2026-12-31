@@ -61,6 +61,9 @@ object Equaliser {
     var headroomGuard by mutableStateOf(store.getBoolean("headroomGuard", true))
         private set
 
+    var powerampProcessing by mutableStateOf(store.getBoolean("powerampProcessing", true))
+        private set
+
     const val TONE_RANGE = 12f
 
     var clarityProfileId by mutableStateOf<String?>(store.get("clarityProfile", "").ifBlank { null })
@@ -265,6 +268,11 @@ object Equaliser {
             }
             (base + bassDb * lowWeight + trebleDb * highWeight).coerceIn(-RANGE, RANGE)
         }
+    }
+
+    fun choosePowerampProcessing(enabled: Boolean) {
+        powerampProcessing = enabled
+        runCatching { store.putBoolean("powerampProcessing", enabled) }
     }
 
     /** Push the current curve at the player, or detach it. */

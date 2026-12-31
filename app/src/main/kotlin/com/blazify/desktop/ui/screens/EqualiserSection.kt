@@ -167,6 +167,17 @@ fun EqualiserSection(
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Poweramp Audio Processing (SoX + Compressor)", color = Blz.ink, fontSize = 13.sp)
+                    Text(
+                        if (Equaliser.powerampProcessing) "Active (studio headroom + dynamic punch, restart applies filter change)" else "Off",
+                        color = Blz.dim, fontSize = 11.sp,
+                    )
+                }
+                Toggle(Equaliser.powerampProcessing) { Equaliser.choosePowerampProcessing(it) }
+            }
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Headroom Guard (anti-clipping)", color = Blz.ink, fontSize = 13.sp)
                     Text(
                         "Effective preamp: %+.1f dB".format(Equaliser.appliedPreamp()),

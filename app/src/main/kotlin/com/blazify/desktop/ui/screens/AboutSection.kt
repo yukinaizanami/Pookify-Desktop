@@ -52,6 +52,7 @@ import com.blazify.desktop.ui.rememberHovered
  */
 
 private const val WEBSITE_URL = "https://kinioto-anime.com/en/"
+private const val DISCORD_URL = "https://discord.gg/jstD5Xfpen"
 private const val GITHUB = "https://github.com/yukinaizanami"
 private const val COFFEE = "https://buymeacoffee.com/yukinaizanami"
 private const val INSTAGRAM = "https://www.instagram.com/yukinaizanami"
@@ -119,6 +120,9 @@ fun AboutSection(
             )
 
             Wide("Buy me a coffee • yukinaizanami", Icons.Rounded.Coffee) { Browse.open(COFFEE) }
+            Social(Icons.Rounded.Forum, "Pookify Support • Join Discord", Modifier.fillMaxWidth()) {
+                Browse.open(DISCORD_URL)
+            }
 
             Text(
                 "Made with Sakura by Yukina Izanami • @yukinaizanami",

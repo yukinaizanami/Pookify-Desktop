@@ -185,13 +185,29 @@ object AudioEngine {
         // alone, this would share them with every other program built on it,
         // and muting one would silence the songs here on every later launch.
         options += "--role=music"
+        val filters = buildList {
+            if (Equaliser.powerampProcessing) add("compressor")
+            if (Levelling.on) add("normvol")
+        }
+        if (filters.isNotEmpty()) {
+            options += "--audio-filter=${filters.joinToString(":")}"
+        }
+        if (Equaliser.powerampProcessing) {
+            options += "--audio-resampler=soxr"
+            options += "--compressor-rms-peak=0.20"
+            options += "--compressor-attack=20.0"
+            options += "--compressor-release=140.0"
+            options += "--compressor-threshold=-12.0"
+            options += "--compressor-ratio=2.4"
+            options += "--compressor-knee=3.5"
+            options += "--compressor-makeup-gain=4.5"
+        }
         if (Levelling.on) {
             // Evens out a quiet recording following a loud one, which is the
             // difference between an album that was mastered in 1975 and one
             // mastered last year. It works on what it hears rather than on
             // what the file claims, because most of what is played here
             // carries no loudness figure at all.
-            options += "--audio-filter=normvol"
             options += "--norm-buff-size=20"
             options += "--norm-max-level=${Levelling.target}"
         }
