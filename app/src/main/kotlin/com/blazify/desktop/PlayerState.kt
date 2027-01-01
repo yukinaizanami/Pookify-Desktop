@@ -51,6 +51,8 @@ object PlayerState {
         private set
     var failure by mutableStateOf<String?>(null)
         private set
+    var presenceRevision by mutableStateOf(0)
+        private set
 
     val current: Track? get() = queue.getOrNull(index)
     val playing: Boolean get() = AudioEngine.playing
@@ -351,14 +353,20 @@ object PlayerState {
         stopTimes()
         // Restart the track first, the way every player does, and only step back
         // when you're already near the beginning.
-        if (AudioEngine.position > 3.0) AudioEngine.seek(0.0)
-        else if (index - 1 in queue.indices) { index -= 1; start() }
+        if (AudioEngine.position > 3.0) {
+            AudioEngine.seek(0.0)
+            presenceRevision += 1
+        } else if (index - 1 in queue.indices) {
+            index -= 1
+            start()
+        }
     }
 
     fun seek(fraction: Float) {
         val target = fraction.coerceIn(0f, 1f)
         seekTarget = target
         AudioEngine.seek(target.toDouble())
+        presenceRevision += 1
         Together.share(Did.SEEK)
         scope.launch {
             // Let go once the engine lands near where it was asked to go, or
@@ -425,7 +433,10 @@ object PlayerState {
         speed = value.coerceIn(0.5f, 3f)
         runCatching { java.io.File(Store.folder, "speed").writeText(speed.toString()) }
         // Only where it belongs. A song is left alone whatever this says.
-        if (current?.talk == true) AudioEngine.setRate(speed)
+        if (current?.talk == true) {
+            AudioEngine.setRate(speed)
+            presenceRevision += 1
+        }
     }
 
     /** The speeds worth offering, which is not every number between them. */
@@ -536,7 +547,10 @@ object PlayerState {
      */
     fun chooseMusicSpeed(value: Float) {
         Listening.chooseSpeed(value)
-        if (current?.talk == false) AudioEngine.setRate(Listening.speed)
+        if (current?.talk == false) {
+            AudioEngine.setRate(Listening.speed)
+            presenceRevision += 1
+        }
     }
 
     /**
@@ -577,6 +591,7 @@ object PlayerState {
                 if (current?.id != track.id) break
                 if (AudioEngine.duration <= 0) continue
                 seekTo(seconds)
+                presenceRevision += 1
                 delay(600)
                 break
             }
@@ -791,6 +806,7 @@ object PlayerState {
 
     private fun start() {
         val track = current ?: return
+        presenceRevision += 1
         // Whatever was being found for the last song is no longer wanted.
         val ticket = ++asking
         finding = false

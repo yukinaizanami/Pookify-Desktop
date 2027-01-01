@@ -506,13 +506,15 @@ fun SettingsScreen() {
                                 }
                                 if (Updates.newer && Updates.download != null) {
                                     val progress = Updates.progress
+                                    val babyPink = Color(0xFFF9A8D4)
+                                    val babyPinkInk = Color(0xFF1F1218)
                                     when {
                                         progress != null ->
-                                            Button("Downloading… ${(progress * 100).toInt()}%", Updates::fetch)
+                                            Button("Downloading… ${(progress * 100).toInt()}%", onClick = Updates::fetch)
                                         Updates.ready != null ->
-                                            Button("Install and restart", Updates::install)
+                                            Button("Install and restart", containerColor = babyPink, contentColor = babyPinkInk, onClick = Updates::install)
                                         else ->
-                                            Button("Download and install ${Updates.latest}", Updates::fetch)
+                                            Button("Download and install ${Updates.latest}", containerColor = babyPink, contentColor = babyPinkInk, onClick = Updates::fetch)
                                     }
                                 }
                                 if (Updates.newer) {
@@ -944,17 +946,26 @@ private fun Choice(
 }
 
 @Composable
-private fun Button(label: String, onClick: () -> Unit) {
+private fun Button(label: String, onClick: () -> Unit) =
+    Button(label = label, containerColor = Blz.surfaceHigh, contentColor = Blz.muted, onClick = onClick)
+
+@Composable
+private fun Button(
+    label: String,
+    containerColor: Color = Blz.surfaceHigh,
+    contentColor: Color = Blz.muted,
+    onClick: () -> Unit,
+) {
     val (source, hovered) = rememberHovered()
     Box(
         Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(Blz.surfaceHigh)
+            .background(containerColor)
             .hoverBackground(Blz.hover, hovered, source)
             .clickable(onClick = onClick)
             .padding(horizontal = 15.dp, vertical = 8.dp),
     ) {
-        Text(label, color = Blz.muted, fontSize = 12.5.sp)
+        Text(label, color = contentColor, fontSize = 12.5.sp)
     }
 }
 

@@ -137,18 +137,22 @@ fun UpdateDialog() {
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val babyPink = Color(0xFFF9A8D4)
+                val babyPinkInk = Color(0xFF1F1218)
+                val green = Color(0xFF4ADE80)
+                val greenInk = Color(0xFF052E16)
                 when {
                     ready -> {
-                        DialogAction("Later", Blz.muted, onClick = Updates::hide)
-                        DialogAction("Install and restart", Blaze.Amber, bold = true, onClick = Updates::install)
+                        DialogAction("Later", greenInk, bgColor = green, bold = true, onClick = Updates::hide)
+                        DialogAction("Install and restart", babyPinkInk, bgColor = babyPink, bold = true, onClick = Updates::install)
                     }
                     failure != null -> {
-                        DialogAction("Close", Blz.muted, onClick = Updates::hide)
-                        DialogAction("Try again", Blaze.Amber, bold = true, onClick = Updates::fetch)
+                        DialogAction("Later", greenInk, bgColor = green, bold = true, onClick = Updates::hide)
+                        DialogAction("Try again", babyPinkInk, bgColor = babyPink, bold = true, onClick = Updates::fetch)
                     }
                     else -> {
                         DialogAction("Cancel", Blz.muted, onClick = Updates::cancel)
-                        DialogAction("Hide", Blz.muted, onClick = Updates::hide)
+                        DialogAction("Later", greenInk, bgColor = green, bold = true, onClick = Updates::hide)
                     }
                 }
             }
@@ -161,6 +165,7 @@ private fun DialogAction(
     label: String,
     color: Color,
     bold: Boolean = false,
+    bgColor: Color = Color.Transparent,
     onClick: () -> Unit,
 ) {
     Text(
@@ -170,8 +175,9 @@ private fun DialogAction(
         fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
+            .background(bgColor)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
 

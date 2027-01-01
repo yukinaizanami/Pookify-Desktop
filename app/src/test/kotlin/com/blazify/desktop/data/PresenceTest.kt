@@ -141,5 +141,29 @@ class PresenceTest {
         assertTrue(playUrl.startsWith("https://yukinaizanami.github.io/pookify/play.html?v=dQw4w9WgXcQ"))
         assertEquals("Get Pookify", buttons[1].jsonObject["label"]?.jsonPrimitive?.content)
         assertEquals("https://github.com/yukinaizanami/Pookify", buttons[1].jsonObject["url"]?.jsonPrimitive?.content)
+        assertEquals(Presence.Platform.Pookify, Presence.Platform.fromId(null))
+    }
+
+    @Test
+    fun `sanitizes non-http artwork and caps long Play on Pookify URL`() {
+        val track = Track(
+            id = "dQw4w9WgXcQ",
+            title = "Song ".repeat(100),
+            artist = "Artist ".repeat(80),
+            thumbnail = "/local/path/cover.jpg",
+            durationSeconds = 200,
+        )
+
+        val payload = Presence.buildActivityJson(
+            track = track,
+            positionSeconds = 10.0,
+            playing = true,
+            platform = Presence.Platform.Pookify,
+        )
+
+        assertEquals("pookify", payload["assets"]!!.jsonObject["large_image"]?.jsonPrimitive?.content)
+        val playUrl = payload["buttons"]!!.jsonArray[0].jsonObject["url"]?.jsonPrimitive?.content.orEmpty()
+        assertTrue(playUrl.length <= 512)
+        assertTrue(playUrl.startsWith("https://yukinaizanami.github.io/pookify/play.html?v=dQw4w9WgXcQ"))
     }
 }

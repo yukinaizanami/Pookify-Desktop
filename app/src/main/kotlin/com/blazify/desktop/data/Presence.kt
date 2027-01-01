@@ -5,7 +5,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -105,7 +109,7 @@ object Presence {
         private set
 
     /** Selected platform for Discord clickable track/artist/cover/button links. */
-    var platform by mutableStateOf(Platform.YtMusic)
+    var platform by mutableStateOf(Platform.Pookify)
         private set
 
     /** Whether to keep showing Paused status instead of clearing when paused. */
@@ -120,6 +124,7 @@ object Presence {
     private var pipe: AutoCloseable? = null
     private var channel: SocketChannel? = null
     private var windowsPipe: RandomAccessFile? = null
+    private var watchdogJob: Job? = null
 
     @Volatile private var lastTrack: Track? = null
     @Volatile private var lastPlaying: Boolean = false
@@ -147,7 +152,35 @@ object Presence {
                 }
             }
         }
-        if (enabled) scope.launch { open() }
+        if (enabled) {
+            scope.launch {
+                ipcMutex.withLock {
+                    open()
+                }
+            }
+            startWatchdog()
+        }
+    }
+
+    private fun startWatchdog() {
+        watchdogJob?.cancel()
+        watchdogJob = scope.launch {
+            while (isActive && enabled) {
+                delay(8_000L)
+                if (!isActive || !enabled) break
+                if (!connected) {
+                    var reconnected = false
+                    ipcMutex.withLock {
+                        if (enabled && !connected && open()) {
+                            reconnected = true
+                        }
+                    }
+                    if (reconnected) {
+                        refreshCurrent()
+                    }
+                }
+            }
+        }
     }
 
     private fun normalizeMetaKey(artist: String, title: String): String =
@@ -159,6 +192,7 @@ object Presence {
         spotifyById[songId] = cleanId
         val key = normalizeMetaKey(artist, title)
         if (key.isNotBlank()) spotifyByMeta[key] = cleanId
+        SpotifyTrackCache.put(songId, cleanId, title, artist)
         if (!spotifySaveQueued.compareAndSet(false, true)) return
         scope.launch {
             spotifySaveQueued.set(false)
@@ -282,13 +316,38 @@ object Presence {
     fun choose(value: Boolean) {
         enabled = value
         save()
-        scope.launch {
-            if (value) {
-                if (open()) refreshCurrent()
-            } else {
-                close()
+        if (value) {
+            startWatchdog()
+            scope.launch {
+                val opened = ipcMutex.withLock { open() }
+                if (opened) refreshCurrent()
+            }
+        } else {
+            watchdogJob?.cancel()
+            watchdogJob = null
+            trouble = null
+            scope.launch {
+                ipcMutex.withLock {
+                    if (connected) {
+                        send(buildJsonObject { put("pid", handle()) })
+                    }
+                    close()
+                }
             }
         }
+    }
+
+    fun shutdown() {
+        enabled = false
+        watchdogJob?.cancel()
+        watchdogJob = null
+        runCatching {
+            if (connected) {
+                send(buildJsonObject { put("pid", handle()) })
+            }
+            close()
+        }
+        runCatching { scope.cancel() }
     }
 
     fun chooseAppId(value: String) {
@@ -296,8 +355,11 @@ object Presence {
         save()
         if (enabled) {
             scope.launch {
-                close()
-                if (open()) refreshCurrent()
+                val reopened = ipcMutex.withLock {
+                    close()
+                    open()
+                }
+                if (reopened) refreshCurrent()
             }
         }
     }
@@ -325,7 +387,9 @@ object Presence {
         save()
         if (!value && !lastPlaying) {
             scope.launch {
-                if (connected) send(buildJsonObject { put("pid", handle()) })
+                ipcMutex.withLock {
+                    if (connected) send(buildJsonObject { put("pid", handle()) })
+                }
             }
         } else {
             refreshCurrent()
@@ -459,6 +523,7 @@ object Presence {
         if (!enabled) return
         scope.launch {
             ipcMutex.withLock {
+                if (!enabled) return@withLock
                 if (!connected && !open()) return@withLock
 
                 // Re-read the latest desired state after acquiring the lock so rapid
@@ -467,59 +532,64 @@ object Presence {
                 val currentPlaying = lastPlaying
                 val currentPos = lastPositionSeconds
 
-                if (currentTrack == null || (!currentPlaying && !showWhenPaused)) {
-                    send(buildJsonObject { put("pid", handle()) })
-                    return@withLock
-                }
-
-                // Send immediately with artwork so Discord renders without network delay;
-                // if Apple Music exact link resolves right after, quietly refresh once.
-                val cachedApple = appleMusicCache[currentTrack.id]
-                val activity = buildActivityJson(
-                    track = currentTrack,
-                    positionSeconds = currentPos,
-                    playing = currentPlaying,
-                    platform = platform,
-                    showArtwork = showArtwork,
-                    showLink = showLink,
-                    appleMusicUrl = cachedApple,
-                )
-
-                send(
+                val payload = if (currentTrack == null || (!currentPlaying && !showWhenPaused)) {
+                    buildJsonObject { put("pid", handle()) }
+                } else {
+                    val cachedApple = appleMusicCache[currentTrack.id]
+                    val activity = buildActivityJson(
+                        track = currentTrack,
+                        positionSeconds = currentPos,
+                        playing = currentPlaying,
+                        platform = platform,
+                        showArtwork = showArtwork,
+                        showLink = showLink,
+                        appleMusicUrl = cachedApple,
+                    )
                     buildJsonObject {
                         put("pid", handle())
                         put("activity", activity)
-                    },
-                )
+                    }
+                }
+
+                // If Discord restarted since the last packet, write() closes the stale pipe;
+                // immediately reopen once and retry so the update isn't dropped.
+                if (!send(payload) && open()) {
+                    send(payload)
+                }
             }
 
-            if (track != null && playing &&
+            if (track != null && playing && enabled &&
                 ((platform == Platform.AppleMusic && appleMusicCache[track.id] == null) ||
                     ((platform == Platform.Spotify || platform == Platform.Both) && cachedSpotifyId(track) == null))
             ) {
                 val resolvedApple = if (platform == Platform.AppleMusic && appleMusicCache[track.id] == null) resolveAppleMusicUrl(track) else appleMusicCache[track.id]
                 val resolvedSpotify = if (platform == Platform.Spotify || platform == Platform.Both) {
                     SpotifyTrackCache.resolveSpotifyTrackId(track.id, track.artist, track.title)
-                        ?: resolveSpotifyTrackId(track)
                 } else null
-                if ((resolvedApple != null || resolvedSpotify != null) && lastTrack?.id == track.id && lastPlaying) {
+                if ((resolvedApple != null || resolvedSpotify != null) && enabled && lastTrack?.id == track.id && lastPlaying) {
                     ipcMutex.withLock {
-                        if (lastTrack?.id != track.id || !lastPlaying) return@withLock
+                        if (!enabled || lastTrack?.id != track.id || !lastPlaying) return@withLock
+                        val elapsed = if (lastUpdatedAtMs > 0L) {
+                            (System.currentTimeMillis() - lastUpdatedAtMs).coerceAtLeast(0L) / 1000.0
+                        } else {
+                            0.0
+                        }
                         val refreshed = buildActivityJson(
                             track = track,
-                            positionSeconds = positionSeconds + ((System.currentTimeMillis() - lastUpdatedAtMs) / 1000.0),
+                            positionSeconds = lastPositionSeconds + elapsed,
                             playing = true,
                             platform = platform,
                             showArtwork = showArtwork,
                             showLink = showLink,
                             appleMusicUrl = resolvedApple,
                         )
-                        send(
-                            buildJsonObject {
-                                put("pid", handle())
-                                put("activity", refreshed)
-                            },
-                        )
+                        val refreshPayload = buildJsonObject {
+                            put("pid", handle())
+                            put("activity", refreshed)
+                        }
+                        if (!send(refreshPayload) && open()) {
+                            send(refreshPayload)
+                        }
                     }
                 }
             }
@@ -554,10 +624,8 @@ object Presence {
     ): JsonObject {
         val baseArtist = track.artist.take(128).ifBlank { "Unknown artist" }
         val artistText = if (playing) baseArtist else "Paused • $baseArtist"
-        val encodedQuery = URLEncoder.encode(
-            cleanSpotifyQuery(track.artist, track.title),
-            Charsets.UTF_8.name(),
-        )
+        val cleanQuery = cleanSpotifyQuery(track.artist, track.title)
+        val encodedQuery = URLEncoder.encode(cleanQuery, Charsets.UTF_8.name())
         val encodedArtist = URLEncoder.encode(
             track.artist.trim().ifEmpty { track.title },
             Charsets.UTF_8.name(),
@@ -568,13 +636,12 @@ object Presence {
             "https://music.youtube.com/search?q=$encodedQuery"
         }
         val spotifySearch = spotifyUrlFor(track)
-        val encodedTitle = URLEncoder.encode(track.title.trim(), Charsets.UTF_8.name())
-        val encodedArtistParam = URLEncoder.encode(track.artist.trim(), Charsets.UTF_8.name())
-        val pookifyPlayUrl = if (!LocalMusic.isLocal(track.id) && track.id.isNotBlank() && track.stream == null) {
-            "https://yukinaizanami.github.io/pookify/play.html?v=${track.id}&t=$encodedTitle&a=$encodedArtistParam"
-        } else {
-            "https://yukinaizanami.github.io/pookify/play.html?q=$encodedQuery&t=$encodedTitle&a=$encodedArtistParam"
-        }
+        val pookifyPlayUrl = buildPookifyPlayUrl(
+            videoId = track.id.takeIf { !LocalMusic.isLocal(it) && it.length == 11 && track.stream == null },
+            query = cleanQuery,
+            title = track.title.trim(),
+            artist = track.artist.trim(),
+        )
         val primaryTargetUrl = when (platform) {
             Platform.Pookify -> pookifyPlayUrl
             Platform.Spotify -> spotifySearch
@@ -583,7 +650,7 @@ object Presence {
             Platform.YtMusic, Platform.Both -> ytUrl
         }
         val artistTargetUrl = when (platform) {
-            Platform.Spotify -> spotifySearchUrl(track.artist, "")
+            Platform.Spotify -> spotifySearchUrl(track.artist.ifBlank { track.title }, "")
             Platform.AppleMusic -> "https://music.apple.com/search?term=$encodedArtist"
             Platform.Pookify, Platform.YtMusic, Platform.Both -> "https://music.youtube.com/search?q=$encodedArtist"
         }
@@ -611,10 +678,13 @@ object Presence {
             }
 
             if (showArtwork) {
+                val safeThumb = track.thumbnail
+                    ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                    ?: "pookify"
                 put(
                     "assets",
                     buildJsonObject {
-                        put("large_image", track.thumbnail ?: "pookify")
+                        put("large_image", safeThumb)
                         put("large_text", track.title.take(128))
                         put("large_url", primaryTargetUrl)
                     },
@@ -688,13 +758,36 @@ object Presence {
         val trackViewUrl: String? = null,
     )
 
-    private fun send(args: JsonObject) {
+    private fun buildPookifyPlayUrl(
+        videoId: String?,
+        query: String,
+        title: String,
+        artist: String,
+    ): String {
+        val encTitle = URLEncoder.encode(title.take(100), Charsets.UTF_8.name())
+        val encArtist = URLEncoder.encode(artist.take(80), Charsets.UTF_8.name())
+        val url = if (videoId != null) {
+            "https://yukinaizanami.github.io/pookify/play.html?v=$videoId&t=$encTitle&a=$encArtist"
+        } else {
+            val encQuery = URLEncoder.encode(query.take(100), Charsets.UTF_8.name())
+            "https://yukinaizanami.github.io/pookify/play.html?q=$encQuery&t=$encTitle&a=$encArtist"
+        }
+        return if (url.length <= 512) {
+            url
+        } else if (videoId != null) {
+            "https://yukinaizanami.github.io/pookify/play.html?v=$videoId"
+        } else {
+            "https://yukinaizanami.github.io/pookify/play.html?q=${URLEncoder.encode(query.take(100), Charsets.UTF_8.name())}"
+        }
+    }
+
+    private fun send(args: JsonObject): Boolean {
         val frame = buildJsonObject {
             put("cmd", "SET_ACTIVITY")
             put("args", args)
             put("nonce", java.util.UUID.randomUUID().toString())
         }
-        write(1, frame.toString())
+        return write(1, frame.toString())
     }
 
     private fun handle(): Int = runCatching {

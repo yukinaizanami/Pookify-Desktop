@@ -108,7 +108,7 @@ fun AppShell() {
     // The chat client is told when the song or the play state changes, and not
     // otherwise — the end time goes with it, so it does its own ticking rather
     // than being told the same song is still playing once a second.
-    LaunchedEffect(PlayerState.current?.id, PlayerState.playing) {
+    LaunchedEffect(PlayerState.current?.id, PlayerState.playing, PlayerState.presenceRevision) {
         Presence.show(PlayerState.current, PlayerState.playing, PlayerState.positionSeconds)
         // And the desktop itself, which asked once and is waiting to be told.
         Panel.changed()

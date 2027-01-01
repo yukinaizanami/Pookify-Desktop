@@ -23,6 +23,7 @@ import com.blazify.desktop.data.MediaKeys
 import com.blazify.desktop.data.Offline
 import com.blazify.desktop.data.Panel
 import com.blazify.desktop.data.Paxsenix
+import com.blazify.desktop.data.Presence
 import com.blazify.desktop.data.Track
 import com.blazify.desktop.ui.TitleBar
 import com.blazify.desktop.ui.AppShell
@@ -59,7 +60,12 @@ fun main(args: Array<String>) {
     // Play any song opened via pookify://play deep-link from Discord / browser.
     launchPlayLinkIfPresent(args)
     // A kill, a crash or a power cut skips the close handler; this does not.
-    Runtime.getRuntime().addShutdownHook(Thread { PlayerState.remember() })
+    Runtime.getRuntime().addShutdownHook(
+        Thread {
+            PlayerState.remember()
+            Presence.shutdown()
+        },
+    )
     run()
 }
 
@@ -85,8 +91,11 @@ private fun launchPlayLinkIfPresent(args: Array<String>) {
             val artist = params["a"]?.trim().orEmpty()
             val query = params["q"]?.trim().orEmpty().ifBlank { "$artist $title".trim() }
             if (videoId != null) {
+                val resolved = kotlinx.coroutines.runBlocking {
+                    Catalogue.songs(listOf(videoId)).getOrNull()?.firstOrNull()
+                }
                 PlayerState.startRadio(
-                    Track(
+                    resolved ?: Track(
                         id = videoId,
                         title = title.ifBlank { "Pookify Track" },
                         artist = artist,
@@ -171,6 +180,7 @@ private fun run() = application {
             PlayerState.remember()
             // Hand the keyboard's media keys back to Windows before going.
             MediaKeys.stop()
+            Presence.shutdown()
             exitApplication()
         },
         state = state,
