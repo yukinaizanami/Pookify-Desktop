@@ -1,5 +1,12 @@
 package com.blazify.desktop.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +77,17 @@ fun WrappedScreen(
 ) {
     val years = remember(Plays.all) { Wrapped.years() }
     var year by remember { mutableStateOf(Wrapped.defaultYear()) }
+    LaunchedEffect(Unit) {
+        var lastDefault = Wrapped.defaultYear()
+        while (true) {
+            kotlinx.coroutines.delay(30_000)
+            val currentDefault = Wrapped.defaultYear()
+            if (currentDefault != lastDefault) {
+                if (year == lastDefault) year = currentDefault
+                lastDefault = currentDefault
+            }
+        }
+    }
     val known = remember(Library.history, Library.liked) { Library.known() }
     val wrap = remember(year, Plays.all, known) { Wrapped.of(year, known = known) }
 
@@ -111,65 +129,75 @@ fun WrappedScreen(
             }
         }
 
-        if (wrap.plays == 0) {
-            EmptyState(
-                Icons.Rounded.AutoAwesome,
-                "Nothing counted in $year",
-                "Every song you play here is counted, and this page adds them up into " +
-                    "your year: the time, the songs, the artists and your busiest month.",
-            )
-            return
-        }
-
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 26.dp, end = 26.dp, top = 6.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item { Hero(wrap) }
-
-            item {
-                Row(
-                    Modifier.widthIn(max = 900.dp).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+        AnimatedContent(
+            targetState = wrap,
+            contentKey = { it.year },
+            transitionSpec = {
+                (fadeIn(tween(340)) + slideInVertically { it / 18 }) togetherWith
+                    (fadeOut(tween(200)) + slideOutVertically { -it / 18 })
+            },
+            label = "desktopWrappedYear",
+            modifier = Modifier.weight(1f),
+        ) { activeWrap ->
+            if (activeWrap.plays == 0) {
+                EmptyState(
+                    Icons.Rounded.AutoAwesome,
+                    "Nothing counted in ${activeWrap.year}",
+                    "Every song you play here is counted, and this page adds them up into " +
+                        "your year: the time, the songs, the artists and your busiest month.",
+                )
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 26.dp, end = 26.dp, top = 6.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Figure("Different songs", "${wrap.songs}", Modifier.weight(1f))
-                    Figure("Different artists", "${wrap.artists}", Modifier.weight(1f))
-                    Figure("Plays", "${wrap.plays}", Modifier.weight(1f))
-                }
-            }
+                    item { Hero(activeWrap) }
 
-            item {
-                Row(
-                    Modifier.widthIn(max = 900.dp).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Card("Top songs", Modifier.weight(1f)) {
-                        if (wrap.topSongs.isEmpty()) Quiet("The songs played this year can't be found any more.")
-                        wrap.topSongs.forEachIndexed { at, (track, count) ->
-                            Ranked(at + 1, track.thumbnail, track.title, track.artist, count, round = false) {
-                                onPlay(wrap.topSongs.map { it.first }, at)
+                    item {
+                        Row(
+                            Modifier.widthIn(max = 900.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Figure("Different songs", "${activeWrap.songs}", Modifier.weight(1f))
+                            Figure("Different artists", "${activeWrap.artists}", Modifier.weight(1f))
+                            Figure("Plays", "${activeWrap.plays}", Modifier.weight(1f))
+                        }
+                    }
+
+                    item {
+                        Row(
+                            Modifier.widthIn(max = 900.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Card("Top songs", Modifier.weight(1f)) {
+                                if (activeWrap.topSongs.isEmpty()) Quiet("The songs played this year can't be found any more.")
+                                activeWrap.topSongs.forEachIndexed { at, (track, count) ->
+                                    Ranked(at + 1, track.thumbnail, track.title, track.artist, count, round = false) {
+                                        onPlay(activeWrap.topSongs.map { it.first }, at)
+                                    }
+                                }
+                            }
+                            Card("Top artists", Modifier.weight(1f)) {
+                                if (activeWrap.topArtists.isEmpty()) Quiet("No artist names were kept for this year's songs.")
+                                activeWrap.topArtists.forEachIndexed { at, tally ->
+                                    Ranked(
+                                        at + 1, tally.thumbnail, tally.name,
+                                        if (tally.songs == 1) "1 song" else "${tally.songs} songs",
+                                        tally.plays, round = true,
+                                    ) {
+                                        val theirs = activeWrap.topSongs.map { it.first }
+                                            .filter { it.artist.substringBefore(",").trim() == tally.name }
+                                        if (theirs.isNotEmpty()) onPlay(theirs, 0)
+                                    }
+                                }
                             }
                         }
                     }
-                    Card("Top artists", Modifier.weight(1f)) {
-                        if (wrap.topArtists.isEmpty()) Quiet("No artist names were kept for this year's songs.")
-                        wrap.topArtists.forEachIndexed { at, tally ->
-                            Ranked(
-                                at + 1, tally.thumbnail, tally.name,
-                                if (tally.songs == 1) "1 song" else "${tally.songs} songs",
-                                tally.plays, round = true,
-                            ) {
-                                val theirs = wrap.topSongs.map { it.first }
-                                    .filter { it.artist.substringBefore(",").trim() == tally.name }
-                                if (theirs.isNotEmpty()) onPlay(theirs, 0)
-                            }
-                        }
-                    }
+
+                    item { MonthsCard(activeWrap) }
                 }
             }
-
-            item { MonthsCard(wrap) }
         }
     }
 }

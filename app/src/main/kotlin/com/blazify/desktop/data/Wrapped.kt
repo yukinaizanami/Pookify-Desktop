@@ -1,11 +1,15 @@
 package com.blazify.desktop.data
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Month
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import java.util.prefs.Preferences
 
 /**
  * Blazify Project (C) 2026
@@ -23,8 +27,43 @@ import java.util.Locale
  */
 object Wrapped {
 
-    /** The day the year is treated as complete enough to be looked back on. */
+    /** The day in November Spotify-style Wrapped season starts, and January day it ends. */
+    private const val NOVEMBER_LAUNCH_DAY = 29
     private const val WRAP_DAY = 15
+
+    private val store by lazy { Preferences.userRoot().node("com/blazify/desktop/wrapped") }
+
+    var showOnHome by mutableStateOf(runCatching { store.getBoolean("showOnHome", false) }.getOrDefault(false))
+        private set
+
+    var dismissedYear by mutableStateOf(runCatching { store.getInt("dismissedYear", 0) }.getOrDefault(0))
+        private set
+
+    fun isSeason(today: LocalDate = LocalDate.now()): Boolean =
+        (today.month == Month.NOVEMBER && today.dayOfMonth >= NOVEMBER_LAUNCH_DAY) ||
+            today.month == Month.DECEMBER ||
+            (today.month == Month.JANUARY && today.dayOfMonth < WRAP_DAY)
+
+    fun shouldShowOnHome(today: LocalDate = LocalDate.now(), all: List<Play> = Plays.all): Boolean =
+        all.isNotEmpty() && (showOnHome || (isSeason(today) && dismissedYear != defaultYear(today)))
+
+    fun dismissHomeCard(year: Int = defaultYear()) {
+        dismissedYear = year
+        showOnHome = false
+        runCatching {
+            store.putInt("dismissedYear", year)
+            store.putBoolean("showOnHome", false)
+        }
+    }
+
+    fun chooseShowOnHome(value: Boolean) {
+        showOnHome = value
+        if (value) dismissedYear = 0
+        runCatching {
+            store.putBoolean("showOnHome", value)
+            if (value) store.putInt("dismissedYear", 0)
+        }
+    }
 
     data class Year(
         val year: Int,

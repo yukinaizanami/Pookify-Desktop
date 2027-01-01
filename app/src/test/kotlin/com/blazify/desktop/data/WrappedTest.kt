@@ -58,5 +58,10 @@ class WrappedTest {
         assertEquals("Alpha", year.topArtists.first().name)
         assertEquals(Month.MARCH to 3, year.bestMonth)
         assertEquals(listOf(2026, 2025), Wrapped.years(plays, zone, LocalDate.of(2026, 6, 1)))
+        assertTrue(Wrapped.isSeason(LocalDate.of(2026, 11, 29)))
+        assertTrue(Wrapped.isSeason(LocalDate.of(2027, 1, 1)))
+        assertTrue(Wrapped.isSeason(LocalDate.of(2027, 1, 14)))
+        assertTrue(!Wrapped.isSeason(LocalDate.of(2027, 1, 15)))
+        assertTrue(!Wrapped.isSeason(LocalDate.of(2026, 11, 28)))
     }
 }

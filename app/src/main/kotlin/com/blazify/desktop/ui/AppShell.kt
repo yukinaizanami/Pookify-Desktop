@@ -60,6 +60,7 @@ import com.blazify.desktop.ui.screens.ShelfScreen
 import com.blazify.desktop.ui.screens.ShowsScreen
 import com.blazify.desktop.ui.screens.TogetherScreen
 import com.blazify.desktop.ui.screens.TopSongsScreen
+import com.blazify.desktop.ui.screens.WrappedScreen
 import com.blazify.desktop.ui.screens.Editing
 import com.blazify.desktop.ui.screens.TrackListScreen
 
@@ -325,6 +326,14 @@ fun AppShell() {
 private fun Content(destination: Destination) {
     if (Navigator.settingsOpen) {
         SettingsScreen()
+        return
+    }
+
+    if (Navigator.wrappedOpen) {
+        WrappedScreen(
+            onBack = Navigator::closeWrapped,
+            onPlay = PlayerState::play,
+        )
         return
     }
 

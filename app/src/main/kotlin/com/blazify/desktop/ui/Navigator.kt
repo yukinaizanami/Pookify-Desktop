@@ -49,9 +49,25 @@ object Navigator {
     var settingsPage by mutableStateOf(SettingsPage.Account)
         private set
 
+    var wrappedOpen by mutableStateOf(false)
+        private set
+
+    fun openWrapped() {
+        wrappedOpen = true
+        settingsOpen = false
+        playlist = null
+        expanded = null
+        stack.clear()
+    }
+
+    fun closeWrapped() {
+        wrappedOpen = false
+    }
+
     fun openSettings(page: SettingsPage = SettingsPage.Account) {
         settingsPage = page
         settingsOpen = true
+        wrappedOpen = false
         stack.clear()
         playlist = null
     }
@@ -79,6 +95,7 @@ object Navigator {
     fun openPlaylist(id: String) {
         playlist = id
         settingsOpen = false
+        wrappedOpen = false
         stack.clear()
     }
 
@@ -90,6 +107,7 @@ object Navigator {
         expanded = null
         destination = to
         settingsOpen = false
+        wrappedOpen = false
         playlist = null
         stack.clear()
     }

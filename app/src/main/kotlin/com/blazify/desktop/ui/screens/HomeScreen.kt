@@ -1,8 +1,11 @@
 package com.blazify.desktop.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +24,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -43,12 +48,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blazify.desktop.data.Blocked
 import com.blazify.desktop.data.Catalogue
+import com.blazify.desktop.data.Library
 import com.blazify.desktop.data.Net
+import com.blazify.desktop.data.Plays
+import com.blazify.desktop.data.Resume
+import com.blazify.desktop.data.Wrapped
 import com.blazify.desktop.ui.Artwork
 import com.blazify.desktop.ui.Blaze
-import com.blazify.desktop.data.Resume
 import com.blazify.desktop.ui.Blz
 import com.blazify.desktop.ui.ListenSheet
+import com.blazify.desktop.ui.Navigator
 import com.blazify.desktop.ui.Trouble
 import com.blazify.desktop.ui.HomeHero
 import com.blazify.desktop.ui.Look
@@ -57,6 +66,7 @@ import com.blazify.desktop.ui.hoverBackground
 import com.blazify.desktop.ui.hoverGlow
 import com.blazify.desktop.ui.hoverLift
 import com.blazify.desktop.ui.rememberHovered
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
@@ -112,6 +122,20 @@ fun HomeScreen(
     // somebody goes back to one.
     val continuing = Resume.unfinishedMusic
     val dials = rememberSpeedDial()
+    var today by remember { mutableStateOf(java.time.LocalDate.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            val now = java.time.LocalDate.now()
+            if (now != today) today = now
+        }
+    }
+    val wrappedYear = Wrapped.defaultYear(today)
+    val showWrappedBanner = Wrapped.shouldShowOnHome(today, Plays.all)
+    val knownTracks = remember(Library.history, Library.liked) { Library.known() }
+    val wrappedPreview = remember(wrappedYear, Plays.all, knownTracks, showWrappedBanner) {
+        if (showWrappedBanner) Wrapped.of(wrappedYear, Plays.all, knownTracks) else null
+    }
 
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
@@ -140,6 +164,17 @@ fun HomeScreen(
                         if (songs.isNotEmpty()) onPlayAll(songs.shuffled(), 0)
                     },
                 )
+            }
+        }
+        if (mood == null && showWrappedBanner && wrappedPreview != null) {
+            item(key = "wrapped_banner") {
+                Box(Modifier.padding(horizontal = 26.dp)) {
+                    WrappedHomeBanner(
+                        wrap = wrappedPreview,
+                        onOpen = Navigator::openWrapped,
+                        onDismiss = { Wrapped.dismissHomeCard(wrappedYear) },
+                    )
+                }
             }
         }
         if (HomeState.moods.isNotEmpty()) {
@@ -239,6 +274,87 @@ fun HomeScreen(
  * are reading, so it should take as little of it as possible, and an arrow
  * pointing up needs no word beside it.
  */
+@Composable
+private fun WrappedHomeBanner(
+    wrap: Wrapped.Year,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val (source, hovered) = rememberHovered()
+    val minutes = wrap.seconds / 60
+    val topArtist = wrap.topArtists.firstOrNull()?.name
+    val summary = buildList {
+        if (minutes > 0) add("$minutes min")
+        if (!topArtist.isNullOrBlank()) add("Top artist: $topArtist")
+    }.joinToString("  ·  ").ifEmpty { "Your listening story is ready" }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(Blaze.Amber, Blaze.Ember)))
+            .hoverLift(hovered, to = 1.01f)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 22.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(
+            Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            tint = Blaze.OnAmber,
+            modifier = Modifier.size(32.dp),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            AnimatedContent(
+                targetState = wrap.year,
+                transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
+                label = "desktopWrappedBannerYear",
+            ) { year ->
+                Text(
+                    "POOKIFY  ·  WRAPPED $year",
+                    color = Blaze.OnAmber.copy(alpha = 0.85f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.6.sp,
+                )
+            }
+            Text(
+                "Your ${wrap.year} in music is here",
+                color = Blaze.OnAmber,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                summary,
+                color = Blaze.OnAmber.copy(alpha = 0.88f),
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(Blaze.OnAmber)
+                .clickable(onClick = onOpen)
+                .padding(horizontal = 18.dp, vertical = 9.dp),
+        ) {
+            Text("Open Wrapped", color = Blaze.Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .hoverBackground(Blaze.OnAmber.copy(alpha = 0.16f), hovered, source)
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Close, "Dismiss Wrapped", Modifier.size(16.dp), tint = Blaze.OnAmber)
+        }
+    }
+}
+
 @Composable
 private fun ToTopButton(onClick: () -> Unit) {
     val (source, hovered) = rememberHovered()
