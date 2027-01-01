@@ -131,10 +131,13 @@ fun HomeScreen(
         }
     }
     val wrappedYear = Wrapped.defaultYear(today)
-    val showWrappedBanner = Wrapped.shouldShowOnHome(today, Plays.all)
     val knownTracks = remember(Library.history, Library.liked) { Library.known() }
+    val autoWrappedStatus = remember(wrappedYear, Plays.all, knownTracks, Wrapped.simulatedDec1Year, Wrapped.savedResults) {
+        Wrapped.checkWrappedStatus(today, Plays.all, knownTracks)
+    }
+    val showWrappedBanner = Wrapped.shouldShowOnHome(today)
     val wrappedPreview = remember(wrappedYear, Plays.all, knownTracks, showWrappedBanner) {
-        if (showWrappedBanner) Wrapped.of(wrappedYear, Plays.all, knownTracks) else null
+        Wrapped.of(wrappedYear, Plays.all, knownTracks)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -166,10 +169,11 @@ fun HomeScreen(
                 )
             }
         }
-        if (mood == null && showWrappedBanner && wrappedPreview != null) {
+        if (mood == null && showWrappedBanner) {
             item(key = "wrapped_banner") {
                 Box(Modifier.padding(horizontal = 26.dp)) {
                     WrappedHomeBanner(
+                        status = autoWrappedStatus,
                         wrap = wrappedPreview,
                         onOpen = Navigator::openWrapped,
                         onDismiss = { Wrapped.dismissHomeCard(wrappedYear) },
@@ -276,81 +280,105 @@ fun HomeScreen(
  */
 @Composable
 private fun WrappedHomeBanner(
+    status: Wrapped.AutoStatus,
     wrap: Wrapped.Year,
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val (source, hovered) = rememberHovered()
-    val minutes = wrap.seconds / 60
-    val topArtist = wrap.topArtists.firstOrNull()?.name
-    val summary = buildList {
-        if (minutes > 0) add("$minutes min")
-        if (!topArtist.isNullOrBlank()) add("Top artist: $topArtist")
-    }.joinToString("  ·  ").ifEmpty { "Your listening story is ready" }
+    val isReady = status.phase == Wrapped.Phase.READY
+    val headline = when (status.phase) {
+        Wrapped.Phase.BUILDING -> "Your ${status.year} Wrapped is building... ${status.songsListened}/${status.targetSongs} songs listened"
+        Wrapped.Phase.COOKING -> "Your ${status.year} Wrapped is cooking... Coming Dec 1"
+        Wrapped.Phase.INSUFFICIENT_DATA -> "Not enough data for full ${status.year} Wrapped (${status.songsListened}/30 songs)"
+        Wrapped.Phase.READY -> "Your ${status.year} Wrapped is Here! Tap to View"
+    }
+    val subline = when (status.phase) {
+        Wrapped.Phase.BUILDING -> "${status.totalMinutesSoFar} min listened so far  ·  Unlocks Dec 1"
+        Wrapped.Phase.COOKING -> "Teaser: ${status.totalMinutesSoFar} total minutes so far (${status.songsListened} songs)"
+        Wrapped.Phase.INSUFFICIENT_DATA -> status.top3Fallback.takeIf { it.isNotEmpty() }?.let { top ->
+            "Top ${top.size}: " + top.mapIndexed { idx, p -> "${idx + 1}. ${p.first.title}" }.joinToString("  ·  ")
+        } ?: "Listen to at least 30 songs and 5 artists to unlock your full story"
+        Wrapped.Phase.READY -> buildList {
+            val mins = wrap.seconds / 60
+            if (mins > 0) add("$mins min")
+            wrap.topArtists.firstOrNull()?.name?.let { add("Top artist: $it") }
+        }.joinToString("  ·  ").ifEmpty { "Your listening story is ready" }
+    }
 
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(Blaze.Amber, Blaze.Ember)))
+            .background(
+                if (isReady) Brush.linearGradient(listOf(Blaze.Amber, Blaze.Ember))
+                else Brush.linearGradient(listOf(Blz.surfaceHigh, Blz.surface)),
+            )
             .hoverLift(hovered, to = 1.01f)
             .clickable(onClick = onOpen)
             .padding(horizontal = 22.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        val ink = if (isReady) Blaze.OnAmber else Blz.ink
+        val accent = if (isReady) Blaze.OnAmber else Blaze.Amber
         Icon(
             Icons.Rounded.AutoAwesome,
             contentDescription = null,
-            tint = Blaze.OnAmber,
-            modifier = Modifier.size(32.dp),
+            tint = accent,
+            modifier = Modifier.size(30.dp),
         )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             AnimatedContent(
-                targetState = wrap.year,
+                targetState = status.year,
                 transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
                 label = "desktopWrappedBannerYear",
-            ) { year ->
+            ) { y ->
                 Text(
-                    "POOKIFY  ·  WRAPPED $year",
-                    color = Blaze.OnAmber.copy(alpha = 0.85f),
+                    "POOKIFY  ·  WRAPPED $y",
+                    color = accent.copy(alpha = 0.88f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.6.sp,
                 )
             }
-            Text(
-                "Your ${wrap.year} in music is here",
-                color = Blaze.OnAmber,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                summary,
-                color = Blaze.OnAmber.copy(alpha = 0.88f),
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(headline, color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            if (status.phase == Wrapped.Phase.BUILDING) {
+                val frac = (status.songsListened.toFloat() / status.targetSongs.toFloat()).coerceIn(0f, 1f)
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { frac },
+                    color = Blaze.Amber,
+                    trackColor = Blz.surface,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp)),
+                )
+            }
+            Text(subline, color = ink.copy(alpha = 0.82f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(
             Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .background(Blaze.OnAmber)
+                .background(if (isReady) Blaze.OnAmber else Blaze.Amber)
                 .clickable(onClick = onOpen)
                 .padding(horizontal = 18.dp, vertical = 9.dp),
         ) {
-            Text("Open Wrapped", color = Blaze.Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (isReady) "Open Wrapped" else "History & Stats",
+                color = if (isReady) Blaze.Amber else Blaze.OnAmber,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
         }
-        Box(
-            Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .hoverBackground(Blaze.OnAmber.copy(alpha = 0.16f), hovered, source)
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Close, "Dismiss Wrapped", Modifier.size(16.dp), tint = Blaze.OnAmber)
+        if (isReady) {
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .hoverBackground(Blaze.OnAmber.copy(alpha = 0.16f), hovered, source)
+                    .clickable(onClick = onDismiss),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Close, "Dismiss Wrapped", Modifier.size(16.dp), tint = Blaze.OnAmber)
+            }
         }
     }
 }

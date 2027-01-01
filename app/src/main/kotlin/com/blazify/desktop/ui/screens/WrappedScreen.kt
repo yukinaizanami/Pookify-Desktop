@@ -75,8 +75,9 @@ fun WrappedScreen(
     onBack: () -> Unit,
     onPlay: (List<Track>, Int) -> Unit,
 ) {
-    val years = remember(Plays.all) { Wrapped.years() }
+    val years = remember(Plays.all, Wrapped.savedResults) { Wrapped.years() }
     var year by remember { mutableStateOf(Wrapped.defaultYear()) }
+    var archiveOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         var lastDefault = Wrapped.defaultYear()
         while (true) {
@@ -120,13 +121,61 @@ fun WrappedScreen(
                 Text(Wrapped.caption(year), color = Blz.muted, fontSize = 12.5.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (wrap.topSongs.isNotEmpty()) {
+                Chip("Archive", archiveOpen) { archiveOpen = !archiveOpen }
+                if (!archiveOpen && wrap.topSongs.isNotEmpty()) {
                     Chip("Preview", false) { onPlay(wrap.topSongs.map { it.first }, 0) }
                 }
                 years.take(4).forEach { option ->
-                    Chip("$option", option == year) { year = option }
+                    Chip("$option", !archiveOpen && option == year) {
+                        archiveOpen = false
+                        year = option
+                    }
                 }
             }
+        }
+
+        if (archiveOpen) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 26.dp, end = 26.dp, top = 6.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(years.size) { idx ->
+                    val y = years[idx]
+                    val yrData = remember(y, Plays.all, known) { Wrapped.of(y, known = known) }
+                    val topArt = yrData.topArtists.firstOrNull()
+                    val topSong = yrData.topSongs.firstOrNull()?.first?.title
+                    val mins = yrData.seconds / 60
+                    Row(
+                        Modifier
+                            .widthIn(max = 900.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Blz.surface)
+                            .clickable {
+                                year = y
+                                archiveOpen = false
+                            }
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Artwork(topArt?.thumbnail, size = 54.dp, corner = 27.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                if (yrData.isLocked) "$y Wrapped  ·  Locked Archive" else "$y Wrapped",
+                                color = Blz.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                if (yrData.plays == 0) "No Wrapped for $y"
+                                else "$mins min  ·  Top song: ${topSong ?: "—"}  ·  Top artist: ${topArt?.name ?: "—"}",
+                                color = Blz.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            return
         }
 
         AnimatedContent(
@@ -142,10 +191,29 @@ fun WrappedScreen(
             if (activeWrap.plays == 0) {
                 EmptyState(
                     Icons.Rounded.AutoAwesome,
-                    "Nothing counted in ${activeWrap.year}",
-                    "Every song you play here is counted, and this page adds them up into " +
-                        "your year: the time, the songs, the artists and your busiest month.",
+                    "No Wrapped for ${activeWrap.year}",
+                    "Every song you play for over 30 seconds is tracked automatically in your local timezone.",
                 )
+            } else if (activeWrap.songs < Wrapped.MIN_UNIQUE_SONGS || activeWrap.artists < Wrapped.MIN_UNIQUE_ARTISTS) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 26.dp, end = 26.dp, top = 6.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    item {
+                        Card("Not enough data for full ${activeWrap.year} Wrapped", Modifier.widthIn(max = 900.dp).fillMaxWidth()) {
+                            Text(
+                                "Listened to ${activeWrap.songs}/30 unique songs and ${activeWrap.artists}/5 artists (${activeWrap.seconds / 60} min). Here is your Top 3 so far:",
+                                color = Blz.muted, fontSize = 13.sp,
+                            )
+                            activeWrap.topSongs.take(3).forEachIndexed { at, (track, count) ->
+                                Ranked(at + 1, track.thumbnail, track.title, track.artist, count, round = false) {
+                                    onPlay(activeWrap.topSongs.take(3).map { it.first }, at)
+                                }
+                            }
+                        }
+                    }
+                }
             } else {
                 LazyColumn(
                     Modifier.fillMaxSize(),

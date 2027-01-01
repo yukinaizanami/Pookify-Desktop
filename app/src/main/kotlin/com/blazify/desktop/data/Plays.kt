@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.serialization.Serializable
 import java.time.Instant
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
@@ -14,7 +15,15 @@ import java.time.temporal.ChronoUnit
 
 /** One song, and the moment it was played. */
 @Serializable
-data class Play(val id: String, val at: Long)
+data class Play(
+    val id: String,
+    val at: Long,
+    val wrappedYear: Int = 0,
+    val durationMs: Long = 0L,
+) {
+    fun yearIn(zone: ZoneId = ZoneId.systemDefault()): Int =
+        if (wrappedYear > 0) wrappedYear else Instant.ofEpochMilli(at).atZone(zone).year
+}
 
 /**
  * How often, and when.
@@ -46,8 +55,10 @@ object Plays {
         Ever("All time", null),
     }
 
-    fun note(track: Track) {
-        all = (all + Play(track.id, Instant.now().toEpochMilli())).takeLast(LIMIT)
+    fun note(track: Track, durationMs: Long = (track.durationSeconds ?: 31) * 1000L) {
+        val now = Instant.now()
+        val year = now.atZone(ZoneId.systemDefault()).year
+        all = (all + Play(track.id, now.toEpochMilli(), wrappedYear = year, durationMs = durationMs)).takeLast(LIMIT)
         Store.write(FILE, all)
     }
 

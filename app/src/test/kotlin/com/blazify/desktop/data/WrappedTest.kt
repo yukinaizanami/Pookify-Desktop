@@ -6,12 +6,8 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-
-/**
- * Blazify Project (C) 2026
- * Licensed under GPL-3.0
- */
 
 class WrappedTest {
 
@@ -24,44 +20,39 @@ class WrappedTest {
         Track(id = id, title = "Song $id", artist = artist, thumbnail = null, durationSeconds = seconds)
 
     @Test
-    fun theYearThatJustEndedIsShownInEarlyJanuary() {
-        assertEquals(2026, Wrapped.defaultYear(LocalDate.of(2027, 1, 3)))
-        assertEquals(2027, Wrapped.defaultYear(LocalDate.of(2027, 1, 20)))
-        assertEquals(2026, Wrapped.defaultYear(LocalDate.of(2026, 12, 31)))
+    fun dynamicYearAndPhasesWorkForever() {
+        assertEquals(Wrapped.Phase.BUILDING, Wrapped.phase(LocalDate.of(2027, 1, 1)))
+        assertEquals(Wrapped.Phase.BUILDING, Wrapped.phase(LocalDate.of(2028, 11, 15)))
+        assertEquals(Wrapped.Phase.COOKING, Wrapped.phase(LocalDate.of(2028, 11, 16)))
+        assertEquals(Wrapped.Phase.COOKING, Wrapped.phase(LocalDate.of(2028, 11, 30)))
+        assertEquals(Wrapped.Phase.READY, Wrapped.phase(LocalDate.of(2029, 12, 1)))
+        assertFalse(Wrapped.isSeason(LocalDate.of(2027, 11, 30)))
+        assertTrue(Wrapped.isSeason(LocalDate.of(2027, 12, 1)))
+        assertEquals("Your Top Songs 2028", Wrapped.autoPlaylistName(2028))
+        assertEquals("https://music.youtube.com/watch?v=abc123XYZ00", Wrapped.youtubePlaybackUrl("abc123XYZ00"))
     }
 
     @Test
-    fun midDecemberNamesTheComingYear() {
-        assertEquals("2026 so far", Wrapped.caption(2026, LocalDate.of(2026, 12, 1)))
-        assertTrue(Wrapped.caption(2026, LocalDate.of(2026, 12, 20)).contains("2027"))
-        assertEquals("The whole of 2025", Wrapped.caption(2025, LocalDate.of(2026, 3, 1)))
-    }
-
-    @Test
-    fun aYearAddsUp() {
+    fun aYearAddsUpAndFiltersShortPlays() {
         val a = track("a", "Alpha, Guest", 200)
         val b = track("b", "Beta", 100)
         val plays = listOf(
-            Play("a", at(2026, 3, 1)),
-            Play("a", at(2026, 3, 2)),
-            Play("b", at(2026, 5, 1)),
-            Play("gone", at(2026, 3, 9)),
-            Play("a", at(2025, 3, 1)),
+            Play("a", at(2027, 3, 1), wrappedYear = 2027, durationMs = 200_000L),
+            Play("a", at(2027, 3, 2), wrappedYear = 2027, durationMs = 200_000L),
+            Play("b", at(2027, 5, 1), wrappedYear = 2027, durationMs = 100_000L),
+            // <= 30 seconds must be ignored for Wrapped counting
+            Play("b", at(2027, 5, 2), wrappedYear = 2027, durationMs = 25_000L),
+            Play("a", at(2026, 3, 1), wrappedYear = 2026, durationMs = 200_000L),
         )
-        val year = Wrapped.of(2026, plays, listOf(a, b), zone)
+        val year = Wrapped.of(2027, plays, listOf(a, b), zone)
 
-        assertEquals(4, year.plays)
+        assertEquals(3, year.plays)
         assertEquals(500, year.seconds)
-        assertEquals(3, year.songs)
+        assertEquals(2, year.songs)
         assertEquals(2, year.artists)
         assertEquals("a", year.topSongs.first().first.id)
         assertEquals("Alpha", year.topArtists.first().name)
-        assertEquals(Month.MARCH to 3, year.bestMonth)
-        assertEquals(listOf(2026, 2025), Wrapped.years(plays, zone, LocalDate.of(2026, 6, 1)))
-        assertTrue(Wrapped.isSeason(LocalDate.of(2026, 11, 29)))
-        assertTrue(Wrapped.isSeason(LocalDate.of(2027, 1, 1)))
-        assertTrue(Wrapped.isSeason(LocalDate.of(2027, 1, 14)))
-        assertTrue(!Wrapped.isSeason(LocalDate.of(2027, 1, 15)))
-        assertTrue(!Wrapped.isSeason(LocalDate.of(2026, 11, 28)))
+        assertEquals(Month.MARCH to 2, year.bestMonth)
+        assertEquals(listOf(2027, 2026), Wrapped.years(plays, zone, LocalDate.of(2027, 6, 1)))
     }
 }

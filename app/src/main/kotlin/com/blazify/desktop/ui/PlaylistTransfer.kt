@@ -45,6 +45,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blazify.desktop.Typing
+import com.blazify.desktop.data.Browse
+import com.blazify.desktop.data.CrossShareTarget
+import com.blazify.desktop.data.ExportTrack
 import com.blazify.desktop.data.OwnPlaylist
 import com.blazify.desktop.data.PlaylistFiles
 import com.blazify.desktop.data.PlaylistImport
@@ -52,7 +55,10 @@ import com.blazify.desktop.data.Playlists
 import com.blazify.desktop.data.QrCode
 import com.blazify.desktop.data.SharedPlaylists
 import com.blazify.desktop.data.Spotify
+import com.blazify.desktop.data.UniversalExport
+import com.blazify.desktop.data.UniversalFileFormat
 import com.blazify.desktop.data.Wanted
+import kotlinx.coroutines.launch
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
@@ -82,6 +88,10 @@ object Transfers {
     var sharing by mutableStateOf<String?>(null)
         private set
 
+    /** The playlist open in Universal Cross-Share & Export, by id. */
+    var crossSharing by mutableStateOf<String?>(null)
+        private set
+
     /** A shared playlist somebody pasted, waiting on a yes or a no. */
     var offered by mutableStateOf<SharedPlaylists.Shared?>(null)
         private set
@@ -97,11 +107,14 @@ object Transfers {
 
     fun share(playlist: OwnPlaylist) { sharing = playlist.id }
 
+    fun crossShare(playlist: OwnPlaylist) { crossSharing = playlist.id }
+
     fun offer(shared: SharedPlaylists.Shared) { offered = shared }
 
     fun dismiss() {
         linkOpen = false
         sharing = null
+        crossSharing = null
         offered = null
         notice = null
     }
@@ -157,6 +170,14 @@ object Transfers {
         }.getOrElse { "Couldn't write ${file.name}" }
     }
 
+    fun exportUniversal(playlist: OwnPlaylist, tracks: List<ExportTrack>, format: UniversalFileFormat, target: CrossShareTarget) {
+        val file = chooseSave("${safe(playlist.name)}.${format.extension}", format.extension) ?: return
+        notice = runCatching {
+            file.writeText(UniversalExport.formatContent(playlist.name, tracks, format, target), Charsets.UTF_8)
+            "Saved ${tracks.size} songs (${format.extension.uppercase()}) to ${file.name}"
+        }.getOrElse { "Couldn't write ${file.name}" }
+    }
+
     private fun safe(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "Playlist" }
 
     /**
@@ -194,10 +215,163 @@ fun PlaylistTransferDialogs() {
     Transfers.sharing?.let { id ->
         Playlists.find(id)?.let { ShareDialog(it) } ?: Transfers.dismiss()
     }
+    Transfers.crossSharing?.let { id ->
+        Playlists.find(id)?.let { UniversalCrossShareDialog(it) } ?: Transfers.dismiss()
+    }
     Transfers.offered?.let { OfferDialog(it) }
     if (Transfers.linkOpen) LinkDialog()
     Transfers.notice?.let { NoticeDialog(it) }
     ImportDialog()
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun UniversalCrossShareDialog(playlist: OwnPlaylist) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val initialTracks = remember(playlist) { UniversalExport.fromPlaylist(playlist) }
+    var target by remember { mutableStateOf(CrossShareTarget.SPOTIFY) }
+    var resolvedTracks by remember(playlist) { mutableStateOf(initialTracks) }
+    var resolving by remember { mutableStateOf(false) }
+    var doneCount by remember { mutableStateOf(0) }
+    var copiedLabel by remember { mutableStateOf<String?>(null) }
+
+    val directMatches = remember(resolvedTracks, target) {
+        resolvedTracks.count { UniversalExport.isDirectMatch(it, target) }
+    }
+    val universalHubUrl = remember(playlist.name, resolvedTracks) {
+        UniversalExport.buildUniversalShareUrl(playlist.name, resolvedTracks)
+    }
+    val hubQr = remember(universalHubUrl) { QrCode.encode(universalHubUrl) }
+    val ytBatches = remember(resolvedTracks) { UniversalExport.youtubeBatchPlaylistUrls(resolvedTracks) }
+
+    Frame(onDismiss = Transfers::dismiss, width = 560) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Universal Cross-Share & Export", color = Blz.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("${playlist.name}  ·  ${initialTracks.size} tracks", color = Blz.muted, fontSize = 12.5.sp)
+        }
+
+        Text("CHOOSE TARGET APP", color = Blz.dim, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CrossShareTarget.entries.forEach { option ->
+                val active = option == target
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (active) Blaze.Amber else Blz.surfaceHigh)
+                        .clickable { target = option; copiedLabel = null }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        option.label,
+                        color = if (active) Blaze.OnAmber else Blz.ink,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    )
+                }
+            }
+        }
+
+        Text(
+            target.subtitle + if (directMatches > 0) " ($directMatches/${resolvedTracks.size} direct links ready)" else "",
+            color = Blz.muted, fontSize = 12.sp,
+        )
+
+        if (resolving) {
+            Text("Resolving direct ${target.label} links & ISRC ($doneCount / ${resolvedTracks.size})...", color = Blaze.Amber, fontSize = 12.sp)
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (target == CrossShareTarget.YOUTUBE_MUSIC && ytBatches.isNotEmpty()) {
+                DialogPill("Open YouTube Playlist", filled = true, Modifier.weight(1f)) {
+                    Browse.open(ytBatches.first())
+                }
+            } else if (target != CrossShareTarget.GAANA && target != CrossShareTarget.SOUNDCLOUD && target != CrossShareTarget.YOUTUBE_MUSIC) {
+                DialogPill(if (resolving) "Resolving..." else "Resolve Direct Links & ISRC", filled = true, Modifier.weight(1f)) {
+                    if (!resolving) {
+                        resolving = true
+                        doneCount = 0
+                        scope.launch {
+                            resolvedTracks = UniversalExport.resolveTracks(resolvedTracks, target) { d, _ -> doneCount = d }
+                            resolving = false
+                        }
+                    }
+                }
+            }
+            DialogPill(if (copiedLabel == "pack") "Copied Pack" else "Copy Pack", filled = false, Modifier.weight(1f)) {
+                runCatching {
+                    val txt = UniversalExport.buildPlainText(playlist.name, resolvedTracks, target)
+                    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(txt), null)
+                    copiedLabel = "pack"
+                }
+            }
+        }
+
+        Text("UNIVERSAL WEB HUB & QR (WORKS ON ANY DEVICE)", color = Blz.dim, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            hubQr?.let { QrImageSmall(it) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Send this link or QR so friends can open your playlist in Spotify, Apple Music, Tidal, Deezer, JioSaavn, Gaana, or YouTube Music.",
+                    color = Blz.muted, fontSize = 11.5.sp, lineHeight = 16.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DialogPill(if (copiedLabel == "hub") "Copied Link" else "Copy Hub Link", filled = false, Modifier.weight(1f)) {
+                        runCatching {
+                            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(universalHubUrl), null)
+                            copiedLabel = "hub"
+                        }
+                    }
+                    DialogPill("Open Hub", filled = false, Modifier.weight(1f)) {
+                        Browse.open(universalHubUrl)
+                    }
+                }
+            }
+        }
+
+        Text("EXPORT FILE (FOR SOUNDIIZ, TUNEMYMUSIC, VLC, POWERAMP)", color = Blz.dim, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            UniversalFileFormat.entries.forEach { fmt ->
+                DialogPill(fmt.extension.uppercase(), filled = false, Modifier.weight(1f)) {
+                    Transfers.exportUniversal(playlist, resolvedTracks, fmt, target)
+                }
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            DialogPill("Done", filled = false, Modifier.width(120.dp), Transfers::dismiss)
+        }
+    }
+}
+
+@Composable
+private fun QrImageSmall(code: QrCode) {
+    val quiet = 3
+    val modules = code.size + quiet * 2
+    Canvas(
+        Modifier
+            .size(110.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White),
+    ) {
+        val cell = size.minDimension / modules
+        val origin = (size.minDimension - cell * modules) / 2 + cell * quiet
+        for (y in 0 until code.size) {
+            var x = 0
+            while (x < code.size) {
+                if (!code[x, y]) { x++; continue }
+                val start = x
+                while (x < code.size && code[x, y]) x++
+                drawRect(
+                    Color.Black,
+                    topLeft = Offset(origin + start * cell, origin + y * cell),
+                    size = Size(cell * (x - start) + 0.5f, cell + 0.5f),
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -571,7 +745,8 @@ internal fun DialogPill(
 fun PlaylistShareActions(playlist: OwnPlaylist) {
     var exporting by remember { mutableStateOf(false) }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        PageAction(Icons.Rounded.Share, "Share") { Transfers.share(playlist) }
+        PageAction(Icons.Rounded.Share, "Cross-Share to Any App") { Transfers.crossShare(playlist) }
+        PageAction(Icons.Rounded.Link, "Quick Link") { Transfers.share(playlist) }
         Box {
             PageAction(Icons.Rounded.FileDownload, "Export") { exporting = true }
             androidx.compose.material3.DropdownMenu(
@@ -579,6 +754,10 @@ fun PlaylistShareActions(playlist: OwnPlaylist) {
                 onDismissRequest = { exporting = false },
                 modifier = Modifier.background(Blz.bar),
             ) {
+                MenuLine("Universal Cross-Share (Spotify, Apple, Tidal, JioSaavn...)") {
+                    exporting = false
+                    Transfers.crossShare(playlist)
+                }
                 MenuLine("As M3U, for other players") { exporting = false; Transfers.export(playlist, csv = false) }
                 MenuLine("As CSV, for a spreadsheet") { exporting = false; Transfers.export(playlist, csv = true) }
             }
