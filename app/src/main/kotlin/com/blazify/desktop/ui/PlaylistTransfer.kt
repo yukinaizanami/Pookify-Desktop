@@ -229,14 +229,16 @@ fun PlaylistTransferDialogs() {
 private fun UniversalCrossShareDialog(playlist: OwnPlaylist) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val initialTracks = remember(playlist) { UniversalExport.fromPlaylist(playlist) }
-    var target by remember { mutableStateOf(CrossShareTarget.SPOTIFY) }
+    var target by remember { mutableStateOf<CrossShareTarget?>(null) }
+    var mode by remember { mutableStateOf(0) } // 0 = App Picker / Export, 1 = Link & QR, 2 = Files
     var resolvedTracks by remember(playlist) { mutableStateOf(initialTracks) }
     var resolving by remember { mutableStateOf(false) }
     var doneCount by remember { mutableStateOf(0) }
     var copiedLabel by remember { mutableStateOf<String?>(null) }
 
-    val directMatches = remember(resolvedTracks, target) {
-        resolvedTracks.count { UniversalExport.isDirectMatch(it, target) }
+    val activeTarget = target ?: CrossShareTarget.SPOTIFY
+    val directMatches = remember(resolvedTracks, activeTarget) {
+        resolvedTracks.count { UniversalExport.isDirectMatch(it, activeTarget) }
     }
     val universalHubUrl = remember(playlist.name, resolvedTracks) {
         UniversalExport.buildUniversalShareUrl(playlist.name, resolvedTracks)
@@ -247,135 +249,194 @@ private fun UniversalCrossShareDialog(playlist: OwnPlaylist) {
     val hubQr = remember(qrHubUrl) { QrCode.encode(qrHubUrl) }
     val ytBatches = remember(resolvedTracks) { UniversalExport.youtubeBatchPlaylistUrls(resolvedTracks) }
 
+    androidx.compose.runtime.LaunchedEffect(target, playlist.id) {
+        val picked = target ?: return@LaunchedEffect
+        if (picked != CrossShareTarget.YOUTUBE_MUSIC &&
+            picked != CrossShareTarget.GAANA &&
+            picked != CrossShareTarget.SOUNDCLOUD &&
+            resolvedTracks.isNotEmpty()
+        ) {
+            resolving = true
+            doneCount = 0
+            resolvedTracks = UniversalExport.resolveTracks(resolvedTracks, picked) { d, _ -> doneCount = d }
+            resolving = false
+        }
+    }
+
     Frame(onDismiss = Transfers::dismiss, width = 560) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Universal Cross-Share & Export", color = Blz.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (mode == 0 && target == null) "Export Playlist — Choose App"
+                else if (mode == 0) "Export '${playlist.name}' → ${activeTarget.label}"
+                else "Export & Cross-Share '${playlist.name}'",
+                color = Blz.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             Text("${playlist.name}  ·  ${initialTracks.size} tracks", color = Blz.muted, fontSize = 12.5.sp)
         }
 
-        Text("CHOOSE TARGET APP", color = Blz.dim, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            CrossShareTarget.entries.forEach { option ->
-                val active = option == target
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Which App?", "Link & QR", "Files").forEachIndexed { idx, label ->
+                val active = mode == idx
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(if (active) Blaze.Amber else Blz.surfaceHigh)
-                        .clickable { target = option; copiedLabel = null }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .clickable { mode = idx; copiedLabel = null }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text(label, color = if (active) Blaze.OnAmber else Blz.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        when (mode) {
+            0 -> if (target == null) {
+                Text("Select which music platform you want to export '${playlist.name}' to:", color = Blz.muted, fontSize = 12.5.sp)
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CrossShareTarget.entries.forEach { option ->
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Blz.surfaceHigh)
+                                .clickable { target = option; copiedLabel = null }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(option.label, color = Blz.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (option == CrossShareTarget.YOUTUBE_MUSIC) "1-tap playlist + links" else "Auto-match + CSV / links",
+                                    color = Blz.dim, fontSize = 10.5.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        option.label,
-                        color = if (active) Blaze.OnAmber else Blz.ink,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        activeTarget.subtitle + if (directMatches > 0) " ($directMatches/${resolvedTracks.size} direct)" else "",
+                        color = Blz.muted, fontSize = 12.sp, modifier = Modifier.weight(1f),
                     )
-                }
-            }
-        }
-
-        Text(
-            target.subtitle + if (directMatches > 0) " ($directMatches/${resolvedTracks.size} direct links ready)" else "",
-            color = Blz.muted, fontSize = 12.sp,
-        )
-
-        if (resolving) {
-            Text("Resolving direct ${target.label} links & ISRC ($doneCount / ${resolvedTracks.size})...", color = Blaze.Amber, fontSize = 12.sp)
-        }
-
-        if (resolvedTracks.isNotEmpty()) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 148.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Blz.surfaceHigh)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(resolvedTracks) { track ->
-                    val direct = UniversalExport.isDirectMatch(track, target)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { Browse.open(UniversalExport.trackUrl(track, target)) }
-                            .padding(horizontal = 6.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Blz.surfaceHigh)
+                            .clickable { target = null }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(track.title, color = Blz.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                listOf(track.artist, if (direct) "Direct" else "Search").filter { it.isNotBlank() }.joinToString("  ·  "),
-                                color = if (direct) Blaze.Amber else Blz.dim,
-                                fontSize = 10.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text("Open", color = Blaze.Amber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text("← Change App", color = Blaze.Amber, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-            }
-        }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (target == CrossShareTarget.YOUTUBE_MUSIC && ytBatches.isNotEmpty()) {
-                DialogPill("Open YouTube Playlist", filled = true, Modifier.weight(1f)) {
-                    Browse.open(ytBatches.first())
+                if (resolving) {
+                    Text("Matching your tracks for ${activeTarget.label} & ISRC ($doneCount / ${resolvedTracks.size})...", color = Blaze.Amber, fontSize = 12.sp)
                 }
-            } else if (target != CrossShareTarget.GAANA && target != CrossShareTarget.SOUNDCLOUD && target != CrossShareTarget.YOUTUBE_MUSIC) {
-                DialogPill(if (resolving) "Resolving..." else "Resolve Direct Links & ISRC", filled = true, Modifier.weight(1f)) {
-                    if (!resolving) {
-                        resolving = true
-                        doneCount = 0
-                        scope.launch {
-                            resolvedTracks = UniversalExport.resolveTracks(resolvedTracks, target) { d, _ -> doneCount = d }
-                            resolving = false
-                        }
-                    }
-                }
-            }
-            DialogPill(if (copiedLabel == "pack") "Copied Pack" else "Copy Pack", filled = false, Modifier.weight(1f)) {
-                runCatching {
-                    val txt = UniversalExport.buildPlainText(playlist.name, resolvedTracks, target)
-                    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(txt), null)
-                    copiedLabel = "pack"
-                }
-            }
-        }
 
-        Text("UNIVERSAL WEB HUB & QR (WORKS ON ANY DEVICE)", color = Blz.dim, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            hubQr?.let { QrImageSmall(it) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Send this link or QR so friends can open your playlist in Spotify, Apple Music, Tidal, Deezer, JioSaavn, Gaana, or YouTube Music.",
-                    color = Blz.muted, fontSize = 11.5.sp, lineHeight = 16.sp,
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DialogPill(if (copiedLabel == "hub") "Copied Link" else "Copy Hub Link", filled = false, Modifier.weight(1f)) {
-                        runCatching {
-                            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(universalHubUrl), null)
-                            copiedLabel = "hub"
+                    if (activeTarget == CrossShareTarget.YOUTUBE_MUSIC && ytBatches.isNotEmpty()) {
+                        DialogPill("Open Playable YouTube Playlist", filled = true, Modifier.weight(1f)) {
+                            Browse.open(ytBatches.first())
+                        }
+                    } else {
+                        DialogPill("Export ${activeTarget.label} File (CSV)", filled = true, Modifier.weight(1f)) {
+                            Transfers.exportUniversal(playlist, resolvedTracks, UniversalFileFormat.CSV, activeTarget)
                         }
                     }
-                    DialogPill("Open Hub", filled = false, Modifier.weight(1f)) {
+                    UniversalExport.transferImporterUrl(activeTarget)?.let { importer ->
+                        DialogPill("Open ${activeTarget.label} Importer", filled = false, Modifier.weight(1f)) {
+                            Browse.open(importer)
+                        }
+                    } ?: DialogPill("Save M3U8", filled = false, Modifier.weight(1f)) {
+                        Transfers.exportUniversal(playlist, resolvedTracks, UniversalFileFormat.M3U8, activeTarget)
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DialogPill(if (copiedLabel == "pack") "Copied ${activeTarget.label} Pack" else "Copy Links Pack", filled = false, Modifier.weight(1f)) {
+                        runCatching {
+                            val txt = UniversalExport.buildPlainText(playlist.name, resolvedTracks, activeTarget)
+                            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(txt), null)
+                            copiedLabel = "pack"
+                        }
+                    }
+                    DialogPill("Open Web Hub", filled = false, Modifier.weight(1f)) {
                         Browse.open(universalHubUrl)
                     }
                 }
-            }
-        }
 
-        Text("EXPORT FILE (FOR SOUNDIIZ, TUNEMYMUSIC, VLC, POWERAMP)", color = Blz.dim, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            UniversalFileFormat.entries.forEach { fmt ->
-                DialogPill(fmt.extension.uppercase(), filled = false, Modifier.weight(1f)) {
-                    Transfers.exportUniversal(playlist, resolvedTracks, fmt, target)
+                if (resolvedTracks.isNotEmpty()) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 152.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Blz.surfaceHigh)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(resolvedTracks) { track ->
+                            val direct = UniversalExport.isDirectMatch(track, activeTarget)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { Browse.open(UniversalExport.trackUrl(track, activeTarget)) }
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(track.title, color = Blz.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        listOf(track.artist, if (direct) "Direct" else "Search").filter { it.isNotBlank() }.joinToString("  ·  "),
+                                        color = if (direct) Blaze.Amber else Blz.dim,
+                                        fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Text("Open", color = Blaze.Amber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            1 -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    hubQr?.let { QrImageSmall(it) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Scan QR or send this Web Hub link to open '${playlist.name}' in Spotify, Apple Music, Tidal, Deezer, JioSaavn, Gaana, or YouTube Music.",
+                            color = Blz.muted, fontSize = 12.sp, lineHeight = 17.sp,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DialogPill(if (copiedLabel == "hub") "Copied Link" else "Copy Hub Link", filled = false, Modifier.weight(1f)) {
+                                runCatching {
+                                    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(universalHubUrl), null)
+                                    copiedLabel = "hub"
+                                }
+                            }
+                            DialogPill("Open Hub", filled = true, Modifier.weight(1f)) {
+                                Browse.open(universalHubUrl)
+                            }
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                Text("Export '${playlist.name}' enriched with ${activeTarget.label} links & ISRC:", color = Blz.muted, fontSize = 12.sp)
+                UniversalFileFormat.entries.forEach { fmt ->
+                    DialogPill("${fmt.label} (.${fmt.extension.uppercase()})", filled = false, Modifier.fillMaxWidth()) {
+                        Transfers.exportUniversal(playlist, resolvedTracks, fmt, activeTarget)
+                    }
                 }
             }
         }
@@ -785,21 +846,21 @@ internal fun DialogPill(
 fun PlaylistShareActions(playlist: OwnPlaylist) {
     var exporting by remember { mutableStateOf(false) }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        PageAction(Icons.Rounded.Share, "Cross-Share to Any App") { Transfers.crossShare(playlist) }
+        PageAction(Icons.Rounded.Share, "Export Playlist") { Transfers.crossShare(playlist) }
         PageAction(Icons.Rounded.Link, "Quick Link") { Transfers.share(playlist) }
         Box {
-            PageAction(Icons.Rounded.FileDownload, "Export") { exporting = true }
+            PageAction(Icons.Rounded.FileDownload, "More Formats") { exporting = true }
             androidx.compose.material3.DropdownMenu(
                 expanded = exporting,
                 onDismissRequest = { exporting = false },
                 modifier = Modifier.background(Blz.bar),
             ) {
-                MenuLine("Universal Cross-Share (Spotify, Apple, Tidal, JioSaavn...)") {
+                MenuLine("Choose Target App (Spotify, Apple, Tidal, Deezer...)") {
                     exporting = false
                     Transfers.crossShare(playlist)
                 }
-                MenuLine("As M3U, for other players") { exporting = false; Transfers.export(playlist, csv = false) }
-                MenuLine("As CSV, for a spreadsheet") { exporting = false; Transfers.export(playlist, csv = true) }
+                MenuLine("Save as M3U, for other players") { exporting = false; Transfers.export(playlist, csv = false) }
+                MenuLine("Save as CSV, for a spreadsheet") { exporting = false; Transfers.export(playlist, csv = true) }
             }
         }
     }

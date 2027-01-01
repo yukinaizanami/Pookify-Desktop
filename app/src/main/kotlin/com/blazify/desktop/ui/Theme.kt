@@ -183,17 +183,20 @@ private val BlackColors = NightColors.copy(
  * coloured, the text stays near-white, and the contrast between them never
  * moves whatever is playing.
  */
-private fun tinted(base: BlazeColors, accent: Accent): BlazeColors {
+private fun tinted(
+    base: BlazeColors,
+    accent: Accent,
+    tintStrength: Float = 1.0f,
+): BlazeColors {
     val c = java.awt.Color(accent.head.toInt())
     val hue = java.awt.Color.RGBtoHSB(c.red, c.green, c.blue, null)[0]
+    val k = tintStrength.coerceIn(0f, 1.5f)
 
     fun shade(saturation: Float, brightness: Float) =
-        Color(java.awt.Color.HSBtoRGB(hue, saturation, brightness))
+        Color(java.awt.Color.HSBtoRGB(hue, (saturation * k).coerceIn(0f, 0.95f), brightness.coerceIn(0f, 1f)))
 
     return if (base.dark) {
         base.copy(
-            // Deep and quiet. Enough colour to read as a colour, far short of
-            // anything you'd notice for an hour at a time.
             page = shade(0.42f, 0.085f),
             rail = shade(0.40f, 0.105f),
             bar = shade(0.38f, 0.125f),
@@ -201,9 +204,6 @@ private fun tinted(base: BlazeColors, accent: Accent): BlazeColors {
             surfaceHigh = shade(0.30f, 0.20f),
             hover = shade(0.28f, 0.235f),
             line = shade(0.24f, 0.29f),
-            // Warmed a shade towards the hue rather than left pure white, so
-            // the text belongs to the window instead of sitting on top of it —
-            // and still reads at full strength against the ground.
             ink = shade(0.04f, 0.97f),
             muted = shade(0.12f, 0.78f),
             dim = shade(0.16f, 0.64f),
@@ -212,8 +212,6 @@ private fun tinted(base: BlazeColors, accent: Accent): BlazeColors {
         )
     } else {
         base.copy(
-            // The same idea inverted: a wash of the hue rather than a flood,
-            // and ink dark enough that nothing has to be squinted at.
             page = shade(0.05f, 0.995f),
             rail = shade(0.09f, 0.96f),
             bar = shade(0.08f, 0.975f),
@@ -230,6 +228,20 @@ private fun tinted(base: BlazeColors, accent: Accent): BlazeColors {
     }
 }
 
+private fun BlazeColors.withOpacity(opacity: Float): BlazeColors {
+    val alpha = opacity.coerceIn(0.45f, 1.0f)
+    if (alpha >= 0.995f) return this
+    val barAlpha = (alpha + 0.08f).coerceAtMost(0.98f)
+    return copy(
+        rail = rail.copy(alpha = alpha),
+        bar = bar.copy(alpha = barAlpha),
+        surface = surface.copy(alpha = alpha),
+        surfaceHigh = surfaceHigh.copy(alpha = (alpha + 0.06f).coerceAtMost(0.98f)),
+        hover = hover.copy(alpha = (alpha + 0.10f).coerceAtMost(0.98f)),
+        line = line.copy(alpha = (0.35f + alpha * 0.65f).coerceIn(0.35f, 1f)),
+    )
+}
+
 @Composable
 fun BlazifyTheme(dark: Boolean = true, content: @Composable () -> Unit) {
     val base = when {
@@ -237,16 +249,15 @@ fun BlazifyTheme(dark: Boolean = true, content: @Composable () -> Unit) {
         Look.pureBlack -> BlackColors
         else -> NightColors
     }
-    // Pure black is a deliberate choice of no colour at all, so it wins.
-    val tintSource = if (Look.dynamicColour) ArtworkColour.accent else Look.picked
-    val wanted = tintSource
-        ?.takeIf { Look.tintedWindow && !Look.pureBlack }
-        ?.let { tinted(base, it) }
+    val customSurface = Accent.fromHex(Look.customSurfaceHex)
+    val tintSource = customSurface ?: if (Look.dynamicColour) ArtworkColour.accent else Look.picked
+    val applyTint = customSurface != null || (Look.tintedWindow && !Look.pureBlack)
+    val tintedPalette = tintSource
+        ?.takeIf { applyTint }
+        ?.let { tinted(base, it, Look.windowTintStrength) }
         ?: base
+    val wanted = tintedPalette.withOpacity(Look.uiOpacity)
 
-    // Eased between rather than swapped. A window that changes colour the
-    // instant a track does is startling; over half a second it reads as the
-    // room changing with the music, which is the whole point.
     val colors = wanted.eased()
     androidx.compose.runtime.CompositionLocalProvider(LocalBlazeColors provides colors) {
         MaterialTheme(colorScheme = schemeFor(colors), content = content)

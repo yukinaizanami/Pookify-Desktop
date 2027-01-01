@@ -134,7 +134,20 @@ fun AppShell() {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(Blz.page)) {
+        val pageBrush = if (Look.uiOpacity < 0.995f && !Look.pureBlack) {
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(
+                    androidx.compose.ui.graphics.lerp(Blz.page, Blaze.Amber, 0.08f),
+                    Blz.page,
+                    androidx.compose.ui.graphics.lerp(Blz.page, Blaze.Ember, 0.06f),
+                ),
+            )
+        } else null
+        Column(
+            Modifier
+                .fillMaxSize()
+                .then(if (pageBrush != null) Modifier.background(pageBrush) else Modifier.background(Blz.page)),
+        ) {
         Row(Modifier.weight(1f)) {
             // One rail at a time. The settings bring their own, and two lists
             // of unrelated places side by side is a question about which one

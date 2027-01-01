@@ -231,8 +231,9 @@ object UniversalExport {
                 append(" AND artist:\"").append(cleanArtist).append('"')
             }
         }
+        SpotifyTrackCache.throttleMusicBrainz()
         val body = client.get("https://musicbrainz.org/ws/2/recording?query=${urlEncode(lucene)}&fmt=json&limit=2") {
-            header("User-Agent", "Pookify/0.0.19 (https://github.com/yukinaizanami/Pookify-Desktop)")
+            header("User-Agent", "Pookify/0.0.20 (https://github.com/yukinaizanami/Pookify-Desktop)")
             header("Accept", "application/json")
         }.bodyAsText()
         json.parseToJsonElement(body).jsonObject["recordings"]?.jsonArray
@@ -294,6 +295,19 @@ object UniversalExport {
         } ?: results.firstOrNull()
         preferred?.jsonObject?.get("perma_url")?.jsonPrimitive?.contentOrNull.orEmpty()
     }.getOrDefault("")
+
+    fun transferImporterUrl(target: CrossShareTarget): String? = when (target) {
+        CrossShareTarget.YOUTUBE_MUSIC -> null
+        CrossShareTarget.SPOTIFY -> "https://www.tunemymusic.com/transfer/file-to-spotify"
+        CrossShareTarget.APPLE_MUSIC -> "https://www.tunemymusic.com/transfer/file-to-apple-music"
+        CrossShareTarget.TIDAL -> "https://www.tunemymusic.com/transfer/file-to-tidal"
+        CrossShareTarget.DEEZER -> "https://www.tunemymusic.com/transfer/file-to-deezer"
+        CrossShareTarget.AMAZON_MUSIC -> "https://www.tunemymusic.com/transfer/file-to-amazon-music"
+        CrossShareTarget.SOUNDCLOUD -> "https://www.tunemymusic.com/transfer/file-to-soundcloud"
+        CrossShareTarget.QOBUZ -> "https://www.tunemymusic.com/transfer/file-to-qobuz"
+        CrossShareTarget.JIOSAAVN -> "https://www.jiosaavn.com/"
+        CrossShareTarget.GAANA -> "https://gaana.com/"
+    }
 
     fun buildQrShareUrl(playlistName: String, tracks: List<ExportTrack>, maxQrChars: Int = 2150): String {
         val full = buildUniversalShareUrl(playlistName, tracks)

@@ -353,6 +353,18 @@ object Look {
     var pureBlack by mutableStateOf(store.getBoolean("pureBlack", false))
         private set
 
+    /** Surface, rail, bar, and card opacity (0.45f..1.0f) for custom glass UI depth. */
+    var uiOpacity by mutableStateOf(store.getFloat("uiOpacity", 1.0f).coerceIn(0.45f, 1.0f))
+        private set
+
+    /** How strongly custom/artwork tint colors the window & surfaces (0.0f..1.5f). */
+    var windowTintStrength by mutableStateOf(store.getFloat("windowTintStrength", 1.0f).coerceIn(0f, 1.5f))
+        private set
+
+    /** Optional user-picked surface/background #HEX overriding automatic hue tinting. */
+    var customSurfaceHex by mutableStateOf(store.get("customSurfaceHex", ""))
+        private set
+
     var showGreeting by mutableStateOf(store.getBoolean("greeting", true))
         private set
 
@@ -389,6 +401,29 @@ object Look {
         runCatching { store.putBoolean("pureBlack", value) }
     }
 
+    fun chooseUiOpacity(value: Float) {
+        uiOpacity = value.coerceIn(0.45f, 1.0f)
+        runCatching { store.putFloat("uiOpacity", uiOpacity) }
+    }
+
+    fun chooseWindowTintStrength(value: Float) {
+        windowTintStrength = value.coerceIn(0f, 1.5f)
+        runCatching { store.putFloat("windowTintStrength", windowTintStrength) }
+    }
+
+    fun chooseCustomSurfaceHex(hex: String): Boolean {
+        val clean = hex.trim()
+        if (clean.isEmpty()) {
+            customSurfaceHex = ""
+            runCatching { store.put("customSurfaceHex", "") }
+            return true
+        }
+        val parsed = Accent.fromHex(clean) ?: return false
+        customSurfaceHex = parsed.label
+        runCatching { store.put("customSurfaceHex", parsed.label) }
+        return true
+    }
+
     fun chooseShowGreeting(value: Boolean) {
         showGreeting = value
         runCatching { store.putBoolean("greeting", value) }
@@ -407,6 +442,9 @@ object Look {
         chooseDynamicColour(true)
         chooseTintedWindow(true)
         choosePureBlack(false)
+        chooseUiOpacity(1.0f)
+        chooseWindowTintStrength(1.0f)
+        chooseCustomSurfaceHex("")
     }
 
     fun resetSlider() = chooseSliderStyle(SliderStyle.Capsule)
@@ -474,6 +512,9 @@ object Look {
         chooseLyricsFollow(true)
         chooseGridSize(GridSize.Big)
         choosePureBlack(false)
+        chooseUiOpacity(1.0f)
+        chooseWindowTintStrength(1.0f)
+        chooseCustomSurfaceHex("")
         chooseShowGreeting(true)
         chooseStartTab(Destination.Home)
     }

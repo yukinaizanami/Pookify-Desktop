@@ -177,6 +177,101 @@ fun LookAndFeelSection(
 
             Switch("Colour the whole window, not just the accent", Look.tintedWindow, Look::chooseTintedWindow)
             Switch("Pure black in dark mode, best on OLED screens", Look.pureBlack, Look::choosePureBlack)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Blz.surfaceHigh)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Custom UI Theme & Opacity", color = Blz.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                var surfaceHex by remember(Look.customSurfaceHex) { mutableStateOf(Look.customSurfaceHex) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        Triple("Sakura", "#F9A8D4", "#3B1328"),
+                        Triple("Violet", "#C084FC", "#271447"),
+                        Triple("Ocean", "#38BDF8", "#0E293D"),
+                        Triple("Crimson", "#F43F5E", "#38111B"),
+                        Triple("Reset", "", ""),
+                    ).forEach { (label, accentHex, bgHex) ->
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Blz.surface)
+                                .clickable {
+                                    if (accentHex.isBlank()) {
+                                        Look.resetAccent()
+                                        surfaceHex = ""
+                                    } else {
+                                        Look.chooseManualHex(accentHex)
+                                        Look.chooseCustomSurfaceHex(bgHex)
+                                        Look.choosePureBlack(false)
+                                        surfaceHex = bgHex
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(label, color = Blz.ink, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        TypeIn(
+                            label = "Custom surface #HEX tint (blank = auto)",
+                            hint = "#3B1328",
+                            value = surfaceHex,
+                            onValue = { raw ->
+                                val cleaned = raw.trim().take(7)
+                                surfaceHex = cleaned
+                                if (cleaned.isEmpty() || cleaned.removePrefix("#").length == 6) {
+                                    Look.chooseCustomSurfaceHex(cleaned)
+                                }
+                            },
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Blz.surface)
+                            .clickable {
+                                surfaceHex = ""
+                                Look.chooseCustomSurfaceHex("")
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text("Clear", color = Blz.muted, fontSize = 12.sp)
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Surface & Panel Opacity", color = Blz.ink, fontSize = 12.5.sp)
+                    Text("${(Look.uiOpacity * 100).roundToInt()}%", color = Blaze.Amber, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                }
+                androidx.compose.material3.Slider(
+                    value = Look.uiOpacity,
+                    onValueChange = { Look.chooseUiOpacity(it) },
+                    valueRange = 0.45f..1.0f,
+                )
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Theme Tint Strength", color = Blz.ink, fontSize = 12.5.sp)
+                    Text("${(Look.windowTintStrength * 100).roundToInt()}%", color = Blaze.Amber, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                }
+                androidx.compose.material3.Slider(
+                    value = Look.windowTintStrength,
+                    onValueChange = { Look.chooseWindowTintStrength(it) },
+                    valueRange = 0.0f..1.5f,
+                )
+            }
+
             Text(
                 if (Look.dynamicColour) "Auto — following the cover of whatever is playing"
                 else "Manual (${Look.picked.label}) — fixed across every screen",
