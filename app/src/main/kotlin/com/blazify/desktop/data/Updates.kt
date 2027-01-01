@@ -51,7 +51,7 @@ object Updates {
     private const val MANIFEST = ""
 
     /** What this build calls itself. Kept beside the packaging version. */
-    const val RUNNING = "0.0.23"
+    const val RUNNING = "0.0.24"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client by lazy {

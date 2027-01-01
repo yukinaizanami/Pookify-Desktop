@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Star
@@ -299,9 +300,13 @@ private fun Doorway(
         )
         Field(
             label = "Room code",
-            hint = "Leave empty to start your own",
+            hint = "Leave empty to start your own (or paste invite link)",
             value = code,
-            onValue = { onCode(it.uppercase().filter(Char::isLetterOrDigit).take(8)) },
+            onValue = { input ->
+                val extracted = Regex("""[?&](?:code|room)=([A-Za-z0-9]{8})""")
+                    .find(input)?.groupValues?.getOrNull(1)
+                onCode((extracted ?: input).uppercase().filter(Char::isLetterOrDigit).take(8))
+            },
             wide = true,
         )
 
@@ -365,6 +370,14 @@ private fun Room() {
                     runCatching {
                         Toolkit.getDefaultToolkit().systemClipboard.setContents(
                             StringSelection(Together.code.orEmpty()), null,
+                        )
+                    }
+                }
+                Tap(Icons.Rounded.Link, "Copy invite link") {
+                    runCatching {
+                        val url = "https://yukinaizanami.github.io/pookify/listen?code=${Together.code.orEmpty()}"
+                        Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                            StringSelection(url), null,
                         )
                     }
                 }

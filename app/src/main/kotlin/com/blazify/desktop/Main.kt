@@ -25,6 +25,7 @@ import com.blazify.desktop.data.Panel
 import com.blazify.desktop.data.Paxsenix
 import com.blazify.desktop.data.Presence
 import com.blazify.desktop.data.Track
+import com.blazify.desktop.together.Together
 import com.blazify.desktop.ui.TitleBar
 import com.blazify.desktop.ui.AppShell
 import com.blazify.desktop.ui.Blaze
@@ -70,6 +71,24 @@ fun main(args: Array<String>) {
 }
 
 private fun launchPlayLinkIfPresent(args: Array<String>) {
+    val listenRaw = args.firstOrNull {
+        it.startsWith("pookify://listen", ignoreCase = true) ||
+            it.startsWith("https://yukinaizanami.github.io/pookify/listen", ignoreCase = true)
+    }
+    if (listenRaw != null) {
+        runCatching {
+            val uri = java.net.URI(listenRaw)
+            val code = uri.rawQuery.orEmpty().split('&').mapNotNull { pair ->
+                val idx = pair.indexOf('=')
+                if (idx <= 0) null
+                else pair.take(idx) to java.net.URLDecoder.decode(pair.substring(idx + 1), Charsets.UTF_8.name())
+            }.toMap().let { it["code"] ?: it["room"] }?.trim()
+            if (!code.isNullOrBlank()) {
+                Together.join(code)
+            }
+        }
+        return
+    }
     val raw = args.firstOrNull {
         it.startsWith("pookify://play", ignoreCase = true) ||
             it.startsWith("https://yukinaizanami.github.io/pookify/play", ignoreCase = true)
