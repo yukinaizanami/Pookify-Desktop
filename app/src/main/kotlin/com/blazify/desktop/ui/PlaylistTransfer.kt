@@ -241,7 +241,10 @@ private fun UniversalCrossShareDialog(playlist: OwnPlaylist) {
     val universalHubUrl = remember(playlist.name, resolvedTracks) {
         UniversalExport.buildUniversalShareUrl(playlist.name, resolvedTracks)
     }
-    val hubQr = remember(universalHubUrl) { QrCode.encode(universalHubUrl) }
+    val qrHubUrl = remember(playlist.name, resolvedTracks) {
+        UniversalExport.buildQrShareUrl(playlist.name, resolvedTracks)
+    }
+    val hubQr = remember(qrHubUrl) { QrCode.encode(qrHubUrl) }
     val ytBatches = remember(resolvedTracks) { UniversalExport.youtubeBatchPlaylistUrls(resolvedTracks) }
 
     Frame(onDismiss = Transfers::dismiss, width = 560) {
@@ -281,6 +284,43 @@ private fun UniversalCrossShareDialog(playlist: OwnPlaylist) {
 
         if (resolving) {
             Text("Resolving direct ${target.label} links & ISRC ($doneCount / ${resolvedTracks.size})...", color = Blaze.Amber, fontSize = 12.sp)
+        }
+
+        if (resolvedTracks.isNotEmpty()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 148.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Blz.surfaceHigh)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(resolvedTracks) { track ->
+                    val direct = UniversalExport.isDirectMatch(track, target)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { Browse.open(UniversalExport.trackUrl(track, target)) }
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(track.title, color = Blz.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOf(track.artist, if (direct) "Direct" else "Search").filter { it.isNotBlank() }.joinToString("  ·  "),
+                                color = if (direct) Blaze.Amber else Blz.dim,
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text("Open", color = Blaze.Amber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

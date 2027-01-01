@@ -135,10 +135,7 @@ object Wrapped {
 
     fun shouldShowOnHome(today: LocalDate = localToday()): Boolean {
         val st = checkWrappedStatus(today)
-        return when (st.phase) {
-            Phase.READY -> dismissedYear != st.year
-            Phase.BUILDING, Phase.COOKING, Phase.INSUFFICIENT_DATA -> true
-        }
+        return st.phase == Phase.READY && dismissedYear != st.year
     }
 
     fun dismissHomeCard(year: Int = defaultYear()) {

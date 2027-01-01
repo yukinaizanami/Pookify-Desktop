@@ -186,10 +186,15 @@ object UniversalExport {
                             songId = track.youtubeId.ifBlank { query },
                             artist = track.artist,
                             title = track.title,
+                            retryIfMissed = true,
                         )
                     }.getOrNull()
+                val apple = cached?.appleMusicUrl?.takeIf { it.isNotBlank() } ?: track.appleMusicUrl
                 val url = resolvedId?.takeIf { it.length == 22 }?.let { "https://open.spotify.com/track/$it" }.orEmpty()
-                track.copy(spotifyUrl = url.ifBlank { track.spotifyUrl })
+                track.copy(
+                    spotifyUrl = url.ifBlank { track.spotifyUrl },
+                    appleMusicUrl = apple,
+                )
             }
             CrossShareTarget.APPLE_MUSIC -> {
                 val (url, isrc) = lookupAppleMusic(query)
@@ -200,16 +205,41 @@ object UniversalExport {
             CrossShareTarget.AMAZON_MUSIC,
             CrossShareTarget.QOBUZ -> {
                 val (dzUrl, isrc) = lookupDeezer(query)
-                val fallbackIsrc = if (isrc.isBlank()) lookupAppleMusic(query).second else isrc
-                track.copy(deezerUrl = dzUrl.ifBlank { track.deezerUrl }, isrc = track.isrc.ifBlank { fallbackIsrc })
+                val fallbackIsrc = if (isrc.isBlank()) lookupMusicBrainzIsrc(track.artist, track.title) else isrc
+                val (amUrl, _) = if (track.appleMusicUrl.isBlank()) lookupAppleMusic(query) else ("" to "")
+                track.copy(
+                    deezerUrl = dzUrl.ifBlank { track.deezerUrl },
+                    appleMusicUrl = track.appleMusicUrl.ifBlank { amUrl },
+                    isrc = track.isrc.ifBlank { fallbackIsrc },
+                )
             }
             CrossShareTarget.JIOSAAVN -> {
-                val jsUrl = lookupJioSaavn(query)
+                val jsUrl = lookupJioSaavn(query, track.title)
                 track.copy(jiosaavnUrl = jsUrl.ifBlank { track.jiosaavnUrl })
             }
             else -> track
         }
     }
+
+    private suspend fun lookupMusicBrainzIsrc(artist: String, title: String): String = runCatching {
+        val cleanTitle = title.replace("\"", "").trim()
+        if (cleanTitle.isBlank()) return@runCatching ""
+        val cleanArtist = artist.replace(Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE), "").replace("\"", "").trim()
+        val lucene = buildString {
+            append("recording:\"").append(cleanTitle).append('"')
+            if (cleanArtist.isNotBlank() && !cleanArtist.equals("Unknown Artist", ignoreCase = true)) {
+                append(" AND artist:\"").append(cleanArtist).append('"')
+            }
+        }
+        val body = client.get("https://musicbrainz.org/ws/2/recording?query=${urlEncode(lucene)}&fmt=json&limit=2") {
+            header("User-Agent", "Pookify/0.0.19 (https://github.com/yukinaizanami/Pookify-Desktop)")
+            header("Accept", "application/json")
+        }.bodyAsText()
+        json.parseToJsonElement(body).jsonObject["recordings"]?.jsonArray
+            ?.firstNotNullOfOrNull { rec ->
+                rec.jsonObject["isrcs"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            }.orEmpty()
+    }.getOrDefault("")
 
     private suspend fun lookupAppleMusic(query: String): Pair<String, String> = runCatching {
         val body = client.get("https://itunes.apple.com/search?term=${urlEncode(query)}&entity=song&limit=1") {
@@ -223,30 +253,66 @@ object UniversalExport {
     }.getOrDefault("" to "")
 
     private suspend fun lookupDeezer(query: String): Pair<String, String> = runCatching {
-        val body = client.get("https://api.deezer.com/search?q=${urlEncode(query)}&limit=1") {
+        val body = client.get("https://api.deezer.com/search?q=${urlEncode(query)}&limit=5") {
             header("Accept", "application/json")
         }.bodyAsText()
-        val first = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray?.firstOrNull()?.jsonObject
+        val first = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray
+            ?.firstNotNullOfOrNull { el ->
+                val obj = el.jsonObject
+                obj["link"]?.jsonPrimitive?.contentOrNull?.takeIf { it.contains("deezer.com/track/") }?.let { obj }
+            }
             ?: return@runCatching "" to ""
         val link = first["link"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val id = first["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val isrc = if (id.isNotBlank()) {
             runCatching {
-                val detail = client.get("https://api.deezer.com/track/$id").bodyAsText()
+                val detail = client.get("https://api.deezer.com/track/$id") {
+                    header("Accept", "application/json")
+                }.bodyAsText()
                 json.parseToJsonElement(detail).jsonObject["isrc"]?.jsonPrimitive?.contentOrNull.orEmpty()
             }.getOrDefault("")
         } else ""
         link to isrc
     }.getOrDefault("" to "")
 
-    private suspend fun lookupJioSaavn(query: String): String = runCatching {
+    private suspend fun lookupJioSaavn(query: String, titleHint: String = ""): String = runCatching {
         val url =
-            "https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&n=1&p=1&q=${urlEncode(query)}"
-        val body = client.get(url) { header("Accept", "application/json") }.bodyAsText()
-        val first = json.parseToJsonElement(body).jsonObject["results"]?.jsonArray?.firstOrNull()?.jsonObject
-            ?: return@runCatching ""
-        first["perma_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            "https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&n=5&p=1&q=${urlEncode(query)}"
+        val body = client.get(url) {
+            header("Accept", "application/json")
+            header("User-Agent", "Mozilla/5.0")
+        }.bodyAsText()
+        val results = json.parseToJsonElement(body).jsonObject["results"]?.jsonArray ?: return@runCatching ""
+        val needle = titleHint.lowercase().trim()
+        val preferred = results.firstOrNull { el ->
+            val songName = el.jsonObject["song"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase()
+            val perma = el.jsonObject["perma_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            perma.contains("jiosaavn.com/song/") &&
+                !songName.contains("lofi") &&
+                !songName.contains("slowed") &&
+                (needle.isBlank() || songName.contains(needle.take(10)))
+        } ?: results.firstOrNull()
+        preferred?.jsonObject?.get("perma_url")?.jsonPrimitive?.contentOrNull.orEmpty()
     }.getOrDefault("")
+
+    fun buildQrShareUrl(playlistName: String, tracks: List<ExportTrack>, maxQrChars: Int = 2150): String {
+        val full = buildUniversalShareUrl(playlistName, tracks)
+        if (full.length <= maxQrChars || tracks.size <= 1) return full
+        var hi = tracks.size.coerceAtMost(200)
+        var lo = 1
+        var best = buildUniversalShareUrl(playlistName, tracks.take(1))
+        while (lo <= hi) {
+            val mid = (lo + hi) / 2
+            val candidate = buildUniversalShareUrl(playlistName, tracks.take(mid))
+            if (candidate.length <= maxQrChars) {
+                best = candidate
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return best
+    }
 
     fun buildUniversalShareUrl(playlistName: String, tracks: List<ExportTrack>, maxTracks: Int = 200): String {
         val compact = CompactPayload(

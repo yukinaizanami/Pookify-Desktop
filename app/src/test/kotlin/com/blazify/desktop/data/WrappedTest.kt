@@ -28,6 +28,8 @@ class WrappedTest {
         assertEquals(Wrapped.Phase.READY, Wrapped.phase(LocalDate.of(2029, 12, 1)))
         assertFalse(Wrapped.isSeason(LocalDate.of(2027, 11, 30)))
         assertTrue(Wrapped.isSeason(LocalDate.of(2027, 12, 1)))
+        assertFalse(Wrapped.shouldShowOnHome(LocalDate.of(2027, 1, 1)))
+        assertFalse(Wrapped.shouldShowOnHome(LocalDate.of(2027, 11, 20)))
         assertEquals("Your Top Songs 2028", Wrapped.autoPlaylistName(2028))
         assertEquals("https://music.youtube.com/watch?v=abc123XYZ00", Wrapped.youtubePlaybackUrl("abc123XYZ00"))
     }

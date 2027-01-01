@@ -42,5 +42,18 @@ class UniversalExportTest {
         assertNotNull(roundTrip)
         assertEquals("Synth Dreams", roundTrip.first)
         assertEquals("USUM71506667", roundTrip.second[0].isrc)
+
+        val largePlaylist = (1..120).map { idx ->
+            ExportTrack(
+                title = "Long Track Title Number $idx",
+                artist = "Artist $idx",
+                album = "Album $idx",
+                durationSec = 200,
+                youtubeId = "dX3k_QDnzHE",
+            )
+        }
+        val qrSafe = UniversalExport.buildQrShareUrl("Mega Playlist", largePlaylist)
+        assertTrue(qrSafe.length <= 2150)
+        assertNotNull(UniversalExport.parseUniversalShareUrl(qrSafe))
     }
 }

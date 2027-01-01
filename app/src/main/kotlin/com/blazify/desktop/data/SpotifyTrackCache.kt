@@ -13,6 +13,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -75,6 +77,9 @@ object SpotifyTrackCache {
     private val normalizedIndex = ConcurrentHashMap<String, Entry>()
     private val spotifyLookupAttempted = ConcurrentHashMap.newKeySet<String>()
     private val persistQueued = AtomicBoolean(false)
+    private val mbMutex = Mutex()
+    @Volatile
+    private var lastMbRequestMs = 0L
 
     @Volatile
     private var loaded = false
@@ -257,6 +262,7 @@ object SpotifyTrackCache {
         songId: String,
         artist: String,
         title: String,
+        retryIfMissed: Boolean = false,
     ): String? {
         init()
         if (songId.isBlank() || title.isBlank()) return null
@@ -267,32 +273,37 @@ object SpotifyTrackCache {
             }
             return cachedId
         }
-        if (!spotifyLookupAttempted.add(songId)) return null
+        if (!retryIfMissed && !spotifyLookupAttempted.add(songId)) return null
 
         val cleanTitle = title.replace(JUNK_SUFFIX, "").trim().ifBlank { title }
         val cleanArtist = artist.replace(Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE), "").trim()
 
-        // 1. MusicBrainz recording url-rels
-        val mbId = runCatching {
-            val luceneQuery = buildString {
-                append("recording:\"")
-                append(cleanTitle.replace("\"", ""))
-                append('"')
-                if (cleanArtist.isNotBlank() && !cleanArtist.equals("Unknown Artist", ignoreCase = true)) {
-                    append(" AND artist:\"")
-                    append(cleanArtist.replace("\"", ""))
+        // 1. MusicBrainz recording url-rels (throttled to ~1 req/s so batch exports never hit 503)
+        val mbId = mbMutex.withLock {
+            val wait = 1_100L - (System.currentTimeMillis() - lastMbRequestMs)
+            if (wait > 0) delay(wait)
+            lastMbRequestMs = System.currentTimeMillis()
+            runCatching {
+                val luceneQuery = buildString {
+                    append("recording:\"")
+                    append(cleanTitle.replace("\"", ""))
                     append('"')
+                    if (cleanArtist.isNotBlank() && !cleanArtist.equals("Unknown Artist", ignoreCase = true)) {
+                        append(" AND artist:\"")
+                        append(cleanArtist.replace("\"", ""))
+                        append('"')
+                    }
                 }
-            }
-            val encoded = URLEncoder.encode(luceneQuery, Charsets.UTF_8.name())
-            val body = client.get(
-                "https://musicbrainz.org/ws/2/recording?query=$encoded&inc=url-rels&fmt=json&limit=4",
-            ) {
-                header("User-Agent", "Pookify/0.0.11 (https://github.com/yukinaizanami/Pookify-Desktop)")
-                header("Accept", "application/json")
-            }.bodyAsText()
-            TRACK_LINK.find(body)?.groupValues?.getOrNull(1)
-        }.getOrNull()
+                val encoded = URLEncoder.encode(luceneQuery, Charsets.UTF_8.name())
+                val body = client.get(
+                    "https://musicbrainz.org/ws/2/recording?query=$encoded&inc=url-rels&fmt=json&limit=4",
+                ) {
+                    header("User-Agent", "Pookify/0.0.19 (https://github.com/yukinaizanami/Pookify-Desktop)")
+                    header("Accept", "application/json")
+                }.bodyAsText()
+                TRACK_LINK.find(body)?.groupValues?.getOrNull(1)
+            }.getOrNull()
+        }
 
         if (!mbId.isNullOrBlank()) {
             val officialName = fetchPublicTrackName(mbId).getOrNull() ?: cleanTitle
