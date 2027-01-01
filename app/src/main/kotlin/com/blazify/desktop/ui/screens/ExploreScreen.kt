@@ -573,7 +573,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit, onListen: () 
         Icon(Icons.Rounded.Search, null, Modifier.size(16.dp), tint = Blz.dim)
         Box(Modifier.fillMaxWidth()) {
             if (value.isEmpty()) {
-                Text("Search songs, artists, albums", color = Blz.dim, fontSize = 13.sp)
+                Text("Search in Pookify music", color = Blz.dim, fontSize = 13.sp)
             }
             BasicTextField(
                 value = value,

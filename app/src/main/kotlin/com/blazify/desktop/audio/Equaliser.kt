@@ -247,7 +247,7 @@ object Equaliser {
         if (!headroomGuard || !on) return preamp
         val effectiveGains = effectiveBandGains()
         val peakBoost = effectiveGains.maxOrNull()?.coerceAtLeast(0f) ?: 0f
-        return minOf(preamp, 6.0f - peakBoost).coerceIn(-RANGE, RANGE)
+        return minOf(preamp, 3.0f - peakBoost).coerceIn(-RANGE, RANGE)
     }
 
     private fun effectiveBandGains(): List<Float> {

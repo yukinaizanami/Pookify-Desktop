@@ -194,13 +194,13 @@ object AudioEngine {
         }
         if (Equaliser.powerampProcessing) {
             options += "--audio-resampler=soxr"
-            options += "--compressor-rms-peak=0.20"
-            options += "--compressor-attack=20.0"
-            options += "--compressor-release=140.0"
-            options += "--compressor-threshold=-12.0"
-            options += "--compressor-ratio=2.4"
-            options += "--compressor-knee=3.5"
-            options += "--compressor-makeup-gain=4.5"
+            options += "--compressor-rms-peak=0.25"
+            options += "--compressor-attack=15.0"
+            options += "--compressor-release=180.0"
+            options += "--compressor-threshold=-4.0"
+            options += "--compressor-ratio=1.5"
+            options += "--compressor-knee=4.0"
+            options += "--compressor-makeup-gain=1.2"
         }
         if (Levelling.on) {
             // Evens out a quiet recording following a loud one, which is the
