@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -54,6 +55,7 @@ import com.blazify.desktop.ui.KeepSongsDialog
 import com.blazify.desktop.ui.Artwork
 import com.blazify.desktop.ui.Blaze
 import com.blazify.desktop.ui.Blz
+import com.blazify.desktop.ui.Transfers
 import com.blazify.desktop.ui.Trouble
 import com.blazify.desktop.ui.SongMenu
 import com.blazify.desktop.ui.SongSheetButton
@@ -213,6 +215,9 @@ private fun Header(
                     (card.kind == Catalogue.Kind.Playlist || card.kind == Catalogue.Kind.Album)
                 ) {
                     Action(Icons.Rounded.LibraryAdd, "Import", filled = false, onClick = onImport)
+                    Action(Icons.Rounded.Share, "Export Playlist", filled = false) {
+                        Transfers.crossShareAdHoc(card.title, tracks)
+                    }
                 }
                 // Songs aren't saved from here — the heart in the bar is where
                 // that lives, and two ways to do one thing is one too many.

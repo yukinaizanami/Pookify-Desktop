@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
@@ -172,25 +174,46 @@ fun HomeHero(
                     .widthIn(max = pane * 0.52f),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    greeting().uppercase(),
-                    color = Blz.muted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.6.sp,
-                )
-                Text(
-                    Account.name ?: "Welcome back",
-                    color = Blz.ink,
-                    // Sized off the window, so it stays the largest thing on the
-                    // screen without running off a small one.
-                    fontSize = (pane.value * 0.022f).coerceIn(26f, 36f).sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = (pane.value * 0.025f).coerceIn(30f, 40f).sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val avatarUrl = Account.picture?.takeIf { Account.signedIn && it.isNotBlank() }
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Blz.surfaceHigh)
+                            .border(1.5.dp, Blaze.Amber.copy(alpha = if (avatarUrl != null) 0.7f else 0.3f), CircleShape)
+                            .clickable { Navigator.openSettings(com.blazify.desktop.ui.screens.SettingsPage.Account) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (avatarUrl != null) {
+                            Artwork(avatarUrl, size = 40.dp, corner = 20.dp)
+                        } else {
+                            Icon(Icons.Rounded.Person, "Account", Modifier.size(20.dp), tint = Blaze.Amber)
+                        }
+                    }
+                    Column {
+                        Text(
+                            greeting().uppercase(),
+                            color = Blz.muted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.6.sp,
+                        )
+                        Text(
+                            Account.name ?: "Welcome back",
+                            color = Blz.ink,
+                            fontSize = (pane.value * 0.022f).coerceIn(26f, 36f).sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = (pane.value * 0.025f).coerceIn(30f, 40f).sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
                 Text(
                     "Pick up where you left off, or let it choose for you.",
                     color = Blz.muted,

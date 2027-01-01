@@ -92,6 +92,10 @@ object Transfers {
     var crossSharing by mutableStateOf<String?>(null)
         private set
 
+    /** Ad-hoc playlist/album tracklist open in Universal Cross-Share & Export. */
+    var crossSharingAdHoc by mutableStateOf<OwnPlaylist?>(null)
+        private set
+
     /** A shared playlist somebody pasted, waiting on a yes or a no. */
     var offered by mutableStateOf<SharedPlaylists.Shared?>(null)
         private set
@@ -109,12 +113,18 @@ object Transfers {
 
     fun crossShare(playlist: OwnPlaylist) { crossSharing = playlist.id }
 
+    fun crossShareAdHoc(name: String, tracks: List<com.blazify.desktop.data.Track>) {
+        if (tracks.isEmpty()) return
+        crossSharingAdHoc = OwnPlaylist(id = "adhoc_${name.hashCode()}", name = name, tracks = tracks)
+    }
+
     fun offer(shared: SharedPlaylists.Shared) { offered = shared }
 
     fun dismiss() {
         linkOpen = false
         sharing = null
         crossSharing = null
+        crossSharingAdHoc = null
         offered = null
         notice = null
     }
@@ -217,6 +227,9 @@ fun PlaylistTransferDialogs() {
     }
     Transfers.crossSharing?.let { id ->
         Playlists.find(id)?.let { UniversalCrossShareDialog(it) } ?: Transfers.dismiss()
+    }
+    Transfers.crossSharingAdHoc?.let { playlist ->
+        UniversalCrossShareDialog(playlist)
     }
     Transfers.offered?.let { OfferDialog(it) }
     if (Transfers.linkOpen) LinkDialog()
@@ -355,6 +368,12 @@ private fun UniversalCrossShareDialog(playlist: OwnPlaylist) {
                             Browse.open(importer)
                         }
                     } ?: DialogPill("Save M3U8", filled = false, Modifier.weight(1f)) {
+                        Transfers.exportUniversal(playlist, resolvedTracks, UniversalFileFormat.M3U8, activeTarget)
+                    }
+                }
+
+                if (UniversalExport.transferImporterUrl(activeTarget) != null) {
+                    DialogPill("Save .M3U8 for Any Music Player (Poweramp / VLC / Foobar)", filled = false, Modifier.fillMaxWidth()) {
                         Transfers.exportUniversal(playlist, resolvedTracks, UniversalFileFormat.M3U8, activeTarget)
                     }
                 }

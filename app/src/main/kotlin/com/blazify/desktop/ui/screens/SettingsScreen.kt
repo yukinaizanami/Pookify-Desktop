@@ -488,26 +488,6 @@ fun SettingsScreen() {
                     }
 
                     item {
-                        var devNotice by remember { mutableStateOf<String?>(null) }
-                        Section("Developer") {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button("Simulate Dec 1") {
-                                    val st = com.blazify.desktop.data.Wrapped.simulateDec1()
-                                    devNotice = if (st.isFullWrapped) {
-                                        "Generated ${st.year} Wrapped (${st.totalMinutesSoFar} min)"
-                                    } else {
-                                        "Not enough data (${st.songsListened}/30 songs) — Top 3 ready"
-                                    }
-                                }
-                                Button("Open Wrapped History") {
-                                    Navigator.openWrapped()
-                                }
-                            }
-                            devNotice?.let { Text(it, color = Blaze.Amber, fontSize = 12.sp) }
-                        }
-                    }
-
-                    item {
                         Section("Updates") {
                             SettingSwitch(
                                 "Check when Pookify starts",

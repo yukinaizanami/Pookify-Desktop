@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -66,6 +67,7 @@ import com.blazify.desktop.ui.Blz
 import com.blazify.desktop.ui.EmptyState
 import com.blazify.desktop.ui.SongMenu
 import com.blazify.desktop.ui.SongSheetButton
+import com.blazify.desktop.ui.Transfers
 import com.blazify.desktop.ui.hoverBackground
 import com.blazify.desktop.ui.hoverGlow
 import com.blazify.desktop.ui.rememberHovered
@@ -196,7 +198,13 @@ fun TrackListScreen(
                         Pill(Icons.Rounded.Shuffle, "Shuffle", filled = false) { onShuffle(tracks) }
                         // Whatever else the list's owner can do with it, after
                         // the two that play it.
-                        extras?.invoke()
+                        if (extras != null) {
+                            extras()
+                        } else {
+                            Pill(Icons.Rounded.Share, "Export Playlist", filled = false) {
+                                Transfers.crossShareAdHoc(title, tracks)
+                            }
+                        }
                         action?.let { (label, onClick) -> TextAction(label, onClick) }
                     }
                 }
