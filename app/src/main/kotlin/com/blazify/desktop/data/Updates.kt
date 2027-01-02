@@ -51,7 +51,7 @@ object Updates {
     private const val MANIFEST = ""
 
     /** What this build calls itself. Kept beside the packaging version. */
-    const val RUNNING = "0.0.24"
+    const val RUNNING = "0.0.26"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client by lazy {
@@ -124,11 +124,16 @@ object Updates {
     /** The file of the newest release this copy of Blazify can install, if there is one. */
     val download: Download? get() = UpdateInstall.pick(files)
 
+    private var dismissedVersion: String? = null
+
     init {
         runCatching {
             File(folder(), "check-on-start").takeIf { it.exists() }?.let { checkOnStart = it.readText().trim() != "false" }
+            File(folder(), "dismissed-version").takeIf { it.exists() }?.let {
+                dismissedVersion = it.readText().trim().takeIf { v -> v.isNotBlank() }
+            }
         }
-        if (checkOnStart) check()
+        if (checkOnStart) check(autoPrompt = true)
     }
 
     /**
@@ -148,7 +153,15 @@ object Updates {
         runCatching { File(folder(), "check-on-start").writeText(value.toString()) }
     }
 
-    fun check() {
+    fun dismissForVersion() {
+        latest?.let { ver ->
+            dismissedVersion = ver
+            runCatching { File(folder(), "dismissed-version").writeText(ver) }
+        }
+        showing = false
+    }
+
+    fun check(autoPrompt: Boolean = false) {
         if (checking) return
         checking = true
         outcome = null
@@ -164,6 +177,9 @@ object Updates {
                 return@launch
             }
             outcome = if (newer) {
+                if (autoPrompt && latest != null && latest != dismissedVersion) {
+                    showing = true
+                }
                 "Version $latest is out — you're on $RUNNING."
             } else {
                 "You're on the newest version."

@@ -59,7 +59,7 @@ object Presence {
 
     /** Target platform for Discord clickable links and listen button. */
     enum class Platform(val id: String, val label: String, val buttonLabel: String) {
-        Pookify("pookify", "Play on Pookify", "Play on Pookify"),
+        Pookify("pookify", "Listen on Pookify", "Listen on Pookify"),
         YtMusic("ytmusic", "YouTube Music", "Listen on YouTube Music"),
         Spotify("spotify", "Spotify", "Listen on Spotify"),
         Both("both", "YouTube Music + Spotify", "Listen on YouTube Music"),
@@ -711,8 +711,8 @@ object Presence {
                         } else if (platform == Platform.Pookify) {
                             add(
                                 buildJsonObject {
-                                    put("label", "Get Pookify")
-                                    put("url", "https://github.com/yukinaizanami/Pookify")
+                                    put("label", "Listen to Gaytube")
+                                    put("url", ytUrl)
                                 },
                             )
                         }

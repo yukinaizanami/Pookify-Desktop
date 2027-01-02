@@ -459,6 +459,8 @@ fun SettingsScreen() {
 
                     item {
                         Section("What's New in v${Updates.RUNNING}") {
+                            Line("In-App Desktop Updater", "Automatic startup update prompt with 1-click download & install")
+                            Line("Discord Default Buttons", "Listen on Pookify + Listen to Gaytube Rich Presence buttons")
                             Line("Smart Song & Rhythm Recognition", "In-device loopback, External Mic, Music / Rhythm / Both + History")
                             Line("Poweramp Audio Controls", "Clarity profiles, Bass & Treble knobs, Headroom Guard, AutoEQ")
                             Line("Fidelity & SP Score", "USB / Hi-Res DAC detection, Signal Path telemetry & Legal FLAC sources")

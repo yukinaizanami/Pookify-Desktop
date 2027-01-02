@@ -44,6 +44,7 @@ fun UpdateDialog() {
     val progress = Updates.progress
     val ready = Updates.ready != null
     val failure = Updates.failure
+    val available = Updates.newer && !ready && progress == null && failure == null
     val version = Updates.latest.orEmpty()
 
     Box(
@@ -67,6 +68,7 @@ fun UpdateDialog() {
                 when {
                     ready -> "Pookify $version is ready"
                     failure != null -> "The download stopped"
+                    available -> "Pookify $version is available"
                     else -> "Downloading Pookify $version"
                 },
                 color = Blz.ink,
@@ -75,6 +77,20 @@ fun UpdateDialog() {
             )
 
             when {
+                available -> {
+                    val notes = Updates.notes?.lineSequence()?.take(8)?.joinToString("\n")
+                    Text(
+                        if (!notes.isNullOrBlank()) {
+                            "You're on ${Updates.RUNNING}.\n\n$notes"
+                        } else {
+                            "A new version of Pookify ($version) is out — you're on ${Updates.RUNNING}."
+                        },
+                        color = Blz.dim,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                    )
+                }
+
                 ready ->
                     Text(
                         when (UpdateInstall.kind) {
@@ -142,6 +158,23 @@ fun UpdateDialog() {
                 val green = Color(0xFF4ADE80)
                 val greenInk = Color(0xFF052E16)
                 when {
+                    available -> {
+                        DialogAction("Later", greenInk, bgColor = green, bold = true, onClick = Updates::dismissForVersion)
+                        if (Updates.download != null) {
+                            DialogAction("Download & install", babyPinkInk, bgColor = babyPink, bold = true, onClick = Updates::fetch)
+                        } else {
+                            DialogAction(
+                                "Open release page",
+                                babyPinkInk,
+                                bgColor = babyPink,
+                                bold = true,
+                                onClick = {
+                                    Updates.openReleases()
+                                    Updates.dismissForVersion()
+                                },
+                            )
+                        }
+                    }
                     ready -> {
                         DialogAction("Later", greenInk, bgColor = green, bold = true, onClick = Updates::hide)
                         DialogAction("Install and restart", babyPinkInk, bgColor = babyPink, bold = true, onClick = Updates::install)

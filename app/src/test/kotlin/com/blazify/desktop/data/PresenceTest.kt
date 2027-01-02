@@ -136,11 +136,11 @@ class PresenceTest {
 
         val buttons = payload["buttons"]!!.jsonArray
         assertEquals(2, buttons.size)
-        assertEquals("Play on Pookify", buttons[0].jsonObject["label"]?.jsonPrimitive?.content)
+        assertEquals("Listen on Pookify", buttons[0].jsonObject["label"]?.jsonPrimitive?.content)
         val playUrl = buttons[0].jsonObject["url"]?.jsonPrimitive?.content.orEmpty()
         assertTrue(playUrl.startsWith("https://yukinaizanami.github.io/pookify/play.html?v=dQw4w9WgXcQ"))
-        assertEquals("Get Pookify", buttons[1].jsonObject["label"]?.jsonPrimitive?.content)
-        assertEquals("https://github.com/yukinaizanami/Pookify", buttons[1].jsonObject["url"]?.jsonPrimitive?.content)
+        assertEquals("Listen to Gaytube", buttons[1].jsonObject["label"]?.jsonPrimitive?.content)
+        assertEquals("https://music.youtube.com/watch?v=dQw4w9WgXcQ", buttons[1].jsonObject["url"]?.jsonPrimitive?.content)
         assertEquals(Presence.Platform.Pookify, Presence.Platform.fromId(null))
     }
 
