@@ -1,5 +1,5 @@
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  *
  * Circular album art wrapped by a real, seekable progress ring — the "CD-player"

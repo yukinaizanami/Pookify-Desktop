@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 

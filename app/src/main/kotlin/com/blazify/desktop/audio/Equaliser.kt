@@ -12,7 +12,7 @@ import java.util.prefs.Preferences
 data class CustomCurve(val name: String, val gains: List<Float>, val preamp: Float)
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 

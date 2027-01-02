@@ -56,7 +56,7 @@ import com.blazify.desktop.ui.hoverLift
 import com.blazify.desktop.ui.rememberHovered
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 

@@ -5,19 +5,19 @@ import java.io.File
 import kotlin.system.exitProcess
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 
 /**
  * Puts a downloaded version in place of this one, the way this copy was installed.
  *
- * Blazify closes first: a program cannot be replaced while it runs, and on
+ * Pookify closes first: a program cannot be replaced while it runs, and on
  * Windows its files are locked until it stops. What does the replacing is the
  * system's own installer — the package manager for a .deb, which asks for the
  * password in its usual window, or the setup program on Windows — so the result
  * is exactly what installing by hand would have left. A copy run from a single
- * AppImage file is simply swapped for the new file. Afterwards Blazify opens
+ * AppImage file is simply swapped for the new file. Afterwards Pookify opens
  * again by itself.
  */
 object UpdateInstall {
@@ -134,7 +134,7 @@ object UpdateInstall {
     private fun quote(text: String) = "'" + text.replace("'", "'\\''") + "'"
 
     /**
-     * On Windows: once Blazify has closed, the setup runs, and when it has finished Blazify is
+     * On Windows: once Pookify has closed, the setup runs, and when it has finished Pookify is
      * opened again. A hidden PowerShell does the waiting, so it outlives this process; its steps
      * are given on the command line rather than in a script file, which a locked-down machine
      * may refuse to run.

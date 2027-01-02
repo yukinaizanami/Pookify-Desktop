@@ -39,7 +39,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 
@@ -59,7 +59,7 @@ object Presence {
 
     /** Target platform for Discord clickable links and listen button. */
     enum class Platform(val id: String, val label: String, val buttonLabel: String) {
-        Pookify("pookify", "Listen on Pookify", "Listen on Pookify"),
+        Pookify("pookify", "Get + Play Pookify", "Get Pookify"),
         YtMusic("ytmusic", "YouTube Music", "Listen on YouTube Music"),
         Spotify("spotify", "Spotify", "Listen on Spotify"),
         Both("both", "YouTube Music + Spotify", "Listen on YouTube Music"),
@@ -695,24 +695,43 @@ object Presence {
                 put(
                     "buttons",
                     buildJsonArray {
-                        add(
-                            buildJsonObject {
-                                put("label", platform.buttonLabel)
-                                put("url", primaryTargetUrl)
-                            },
-                        )
-                        if (platform == Platform.Both) {
+                        if (platform == Platform.Pookify) {
+                            add(
+                                buildJsonObject {
+                                    put("label", "Get Pookify")
+                                    put("url", "https://yukinaizanami.github.io/pookify")
+                                },
+                            )
+                            add(
+                                buildJsonObject {
+                                    put("label", "Play on Pookify")
+                                    put("url", pookifyPlayUrl)
+                                },
+                            )
+                        } else if (platform == Platform.Both) {
+                            add(
+                                buildJsonObject {
+                                    put("label", platform.buttonLabel)
+                                    put("url", primaryTargetUrl)
+                                },
+                            )
                             add(
                                 buildJsonObject {
                                     put("label", "Listen on Spotify")
                                     put("url", spotifySearch)
                                 },
                             )
-                        } else if (platform == Platform.Pookify) {
+                        } else {
                             add(
                                 buildJsonObject {
-                                    put("label", "Listen to Gaytube")
-                                    put("url", ytUrl)
+                                    put("label", platform.buttonLabel)
+                                    put("url", primaryTargetUrl)
+                                },
+                            )
+                            add(
+                                buildJsonObject {
+                                    put("label", "Play on Pookify")
+                                    put("url", pookifyPlayUrl)
                                 },
                             )
                         }

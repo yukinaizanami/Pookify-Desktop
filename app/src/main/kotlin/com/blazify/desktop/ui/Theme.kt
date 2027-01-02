@@ -10,7 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 
@@ -243,7 +243,7 @@ private fun BlazeColors.withOpacity(opacity: Float): BlazeColors {
 }
 
 @Composable
-fun BlazifyTheme(dark: Boolean = true, content: @Composable () -> Unit) {
+fun PookifyTheme(dark: Boolean = true, content: @Composable () -> Unit) {
     val base = when {
         !dark -> DayColors
         Look.pureBlack -> BlackColors

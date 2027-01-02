@@ -22,12 +22,12 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Image as SkiaImage
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 
 /**
- * The Blazify mark, read once from the packaged resources.
+ * The Pookify mark, read once from the packaged resources.
  *
  * Decoded through Skia rather than the resource helpers so this works whether
  * the app is running from Gradle or from an installed package — the two resolve

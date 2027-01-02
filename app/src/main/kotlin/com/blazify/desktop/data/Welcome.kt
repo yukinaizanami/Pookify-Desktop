@@ -6,12 +6,12 @@ import androidx.compose.runtime.setValue
 import java.io.File
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 
 /**
- * The few pages somebody sees the first time Blazify opens, and never again.
+ * The few pages somebody sees the first time Pookify opens, and never again.
  *
  * Finishing and skipping are the same decision as far as this is concerned:
  * either way the person has said they have seen enough, and a welcome that

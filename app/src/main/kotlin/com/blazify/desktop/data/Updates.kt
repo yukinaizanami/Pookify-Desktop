@@ -23,20 +23,20 @@ import java.net.HttpURLConnection
 import java.net.URI
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 
 /**
  * Whether there is a newer one, and — asked to — fetching it and putting it in.
  *
- * The version is asked for from Blazify's own site first and from the release
+ * The version is asked for from Pookify's own site first and from the release
  * page second, and the files come from a mirror first and the release page
  * second: one host going quiet, or turning a project away, leaves the other to
  * answer. Every file is tried at each of its addresses in turn, and a download
  * that drops is picked up where it stopped.
  *
- * On by default: a look at one small file each time Blazify opens, which is
+ * On by default: a look at one small file each time Pookify opens, which is
  * the only way someone who never visits Settings ever hears of a fix. It can be
  * turned off there, and that choice is kept. Nothing is downloaded until
  * somebody presses the button.
@@ -121,7 +121,7 @@ object Updates {
 
     val newer: Boolean get() = latest?.let { isNewer(it, RUNNING) } == true
 
-    /** The file of the newest release this copy of Blazify can install, if there is one. */
+    /** The file of the newest release this copy of Pookify can install, if there is one. */
     val download: Download? get() = UpdateInstall.pick(files)
 
     private var dismissedVersion: String? = null
@@ -335,7 +335,7 @@ object Updates {
         }
     }
 
-    /** Closes Blazify and puts the downloaded version in; it opens again when that is done. */
+    /** Closes Pookify and puts the downloaded version in; it opens again when that is done. */
     fun install() {
         val file = ready ?: return
         outcome = UpdateInstall.start(file) ?: return

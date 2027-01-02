@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.sqrt
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 

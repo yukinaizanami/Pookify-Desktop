@@ -30,7 +30,7 @@ import java.io.File
 import java.util.zip.GZIPInputStream
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 

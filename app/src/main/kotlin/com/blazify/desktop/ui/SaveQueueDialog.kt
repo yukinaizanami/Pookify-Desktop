@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 

@@ -16,7 +16,7 @@ import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.types.Variant
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 
@@ -225,12 +225,12 @@ object Panel {
          * The rest of this interface can only work the transport — press play,
          * skip, seek. Nothing in it could ever say *what* to play, which is
          * the one thing a voice assistant or a script actually wants: "play
-         * this in Blazify" had no way in at all.
+         * this in Pookify" had no way in at all.
          *
          * Two kinds of address are understood. A link to a song is played
          * outright. Anything else is treated as words to search for, so
-         * `blazify:search?q=purple%20rain` works, and so does handing over a
-         * bare `blazify:purple rain`.
+         * `pookify:search?q=purple%20rain` works, and so does handing over a
+         * bare `pookify:purple rain`.
          *
          * Returns immediately: the bus is not kept waiting on the network, and
          * a caller that wants to know what happened can ask what is playing.
@@ -257,7 +257,7 @@ object Panel {
             "Identity" to Variant("Pookify"),
             // The name of the file the package installs, which is how the
             // desktop finds the icon and the name to put beside the controls.
-            // Not "pookify": the packager writes blazify-Blazify.desktop, and
+            // Not "pookify": the packager writes pookify-Pookify.desktop, and
             // a pointer to a file that is not there is a widget with a blank
             // square on it.
             "DesktopEntry" to Variant("pookify-Pookify"),

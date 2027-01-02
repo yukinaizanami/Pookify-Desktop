@@ -83,7 +83,7 @@ import kotlinx.coroutines.launch
 import com.blazify.desktop.PlayerState
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 

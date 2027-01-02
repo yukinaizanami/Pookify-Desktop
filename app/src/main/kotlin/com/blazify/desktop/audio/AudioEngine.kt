@@ -16,7 +16,7 @@ import uk.co.caprica.vlcj.player.component.AudioPlayerComponent
 import java.util.prefs.Preferences
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 
@@ -390,7 +390,7 @@ object AudioEngine {
         }
 
         /**
-         * Blazify's own mute is the volume at nothing, so a mute on the player
+         * Pookify's own mute is the volume at nothing, so a mute on the player
          * itself, right as a song starts, can only be one the system carried
          * over from earlier. Nothing in the app would show it or be able to
          * lift it. Later than that it is somebody using their desktop's mixer,

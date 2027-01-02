@@ -8,7 +8,7 @@ import com.sun.jna.platform.win32.WinUser
 import javax.swing.SwingUtilities
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 
@@ -18,7 +18,7 @@ import javax.swing.SwingUtilities
  * Windows sends play, pause and skip to whichever window has focus, and a music
  * player is almost never the window with focus — it is the thing playing while
  * somebody works in something else. Left at that, the play key on a keyboard
- * only works on Blazify after clicking on Blazify, which is to say not at all.
+ * only works on Pookify after clicking on Pookify, which is to say not at all.
  *
  * So the four keys are claimed for the whole desktop, the way a hotkey is: the
  * key goes to us wherever focus is. Claiming them is asked, not taken — if

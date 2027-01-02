@@ -6,7 +6,7 @@ import java.net.URLEncoder
 import java.util.Locale
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 

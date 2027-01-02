@@ -8,7 +8,7 @@ import com.blazify.desktop.ui.screens.SettingsPage
 import com.blazify.desktop.data.Catalogue
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 

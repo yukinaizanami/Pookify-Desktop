@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.blazify.desktop.data.Welcome
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 

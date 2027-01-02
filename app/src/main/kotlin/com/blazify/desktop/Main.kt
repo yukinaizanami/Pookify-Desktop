@@ -29,7 +29,7 @@ import com.blazify.desktop.together.Together
 import com.blazify.desktop.ui.TitleBar
 import com.blazify.desktop.ui.AppShell
 import com.blazify.desktop.ui.Blaze
-import com.blazify.desktop.ui.BlazifyTheme
+import com.blazify.desktop.ui.PookifyTheme
 import com.blazify.desktop.ui.DesktopScale
 import com.blazify.desktop.ui.blazifyMark
 import com.blazify.desktop.ui.MiniPlayer
@@ -37,7 +37,7 @@ import com.blazify.desktop.ui.ThemeState
 import com.blazify.desktop.ui.WindowMode
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 
@@ -185,7 +185,7 @@ private fun run() = application {
             val dark = ThemeState.isDark()
             LaunchedEffect(dark) { TitleBar.follow(window, dark) }
             DesktopScale.Apply {
-                BlazifyTheme(dark = dark) {
+                PookifyTheme(dark = dark) {
                     MiniPlayer(onExpand = WindowMode::full)
                 }
             }
@@ -218,7 +218,7 @@ private fun run() = application {
         LaunchedEffect(dark) { TitleBar.follow(window, dark) }
         // At 150% and the like, drawn at that size rather than at 100%.
         DesktopScale.Apply {
-            BlazifyTheme(dark = dark) { AppShell() }
+            PookifyTheme(dark = dark) { AppShell() }
         }
     }
 }

@@ -12,7 +12,7 @@ import com.blazify.desktop.data.LocalMusic
 import com.blazify.desktop.data.Net
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 

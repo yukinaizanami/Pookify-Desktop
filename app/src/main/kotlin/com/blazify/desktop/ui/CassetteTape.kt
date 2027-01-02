@@ -1,5 +1,5 @@
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  *
  * CASSETTE design centrepiece: a 3D retro compact cassette (dark shell, cream

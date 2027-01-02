@@ -9,7 +9,7 @@ import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.win32.StdCallLibrary
 
 /**
- * Blazify Project (C) 2026
+ * Pookify Project (C) 2026
  * Licensed under GPL-3.0
  */
 
