@@ -88,3 +88,10 @@ chmod +x "$STAGE/install.sh"
 mkdir -p "$(dirname "$OUT")"
 tar -C "$WORK" -czf "$OUT" Pookify
 echo "$OUT ($(du -h "$OUT" | cut -f1))"
+
+ZIP_OUT="$ROOT/app/build/compose/binaries/main/zip/Pookify-${VERSION}-linux-x86_64.zip"
+if command -v zip >/dev/null 2>&1; then
+    mkdir -p "$(dirname "$ZIP_OUT")"
+    (cd "$WORK" && zip -qry "$ZIP_OUT" Pookify)
+    echo "$ZIP_OUT ($(du -h "$ZIP_OUT" | cut -f1))"
+fi

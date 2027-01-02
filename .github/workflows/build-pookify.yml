@@ -20,15 +20,16 @@ jobs:
           java-version: "21"
 
       - name: Install build deps
-        run: sudo apt-get update && sudo apt-get install -y libvlc-dev vlc-plugin-base fakeroot
+        run: sudo apt-get update && sudo apt-get install -y libvlc-dev vlc-plugin-base fakeroot zip
 
       - name: Build distributable and Debian package
         run: ./gradlew :app:createDistributable :app:packageDeb --no-daemon
 
-      - name: Build AppImage and Universal Linux Tarball
-        env:
-          POOKIFY_VERSION: "0.0.24"
+      - name: Build AppImage and Universal Linux Tarball/Zip
         run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then VER="0.0.26"; fi
+          export POOKIFY_VERSION="$VER"
           chmod +x packaging/linux/build-appimage.sh packaging/linux/build-tarball.sh
           bash packaging/linux/build-appimage.sh
           bash packaging/linux/build-tarball.sh
@@ -40,6 +41,7 @@ jobs:
             app/build/compose/binaries/main/appimage/*.AppImage
             app/build/compose/binaries/main/deb/*.deb
             app/build/compose/binaries/main/tar/*.tar.gz
+            app/build/compose/binaries/main/zip/*.zip
 
   windows-exe:
     runs-on: windows-latest
@@ -82,9 +84,12 @@ jobs:
 
       - name: Normalize DMG filename
         run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then VER="0.0.26"; fi
           DMG=$(ls app/build/compose/binaries/main/dmg/*.dmg | head -n 1)
-          cp -f "$DMG" "app/build/compose/binaries/main/dmg/Pookify-0.0.18.dmg"
-          if [ "$(basename "$DMG")" != "Pookify-0.0.18.dmg" ]; then rm -f "$DMG"; fi
+          TARGET="app/build/compose/binaries/main/dmg/Pookify-${VER}.dmg"
+          cp -f "$DMG" "$TARGET"
+          if [ "$(basename "$DMG")" != "Pookify-${VER}.dmg" ]; then rm -f "$DMG"; fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -105,10 +110,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          if [ "$GITHUB_REF_TYPE" != "tag" ]; then TAG="v0.0.18"; fi
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then TAG="v0.0.26"; fi
           gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
-            gh release create "$TAG" --repo "${{ github.repository }}" --title "Pookify Desktop $TAG" --notes "Pookify Desktop (.AppImage, .deb, .tar.gz, .exe & .dmg). GPL-3.0."
-          FILES=$(find dist -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.tar.gz' -o -name '*.exe' -o -name '*.dmg' \))
+            gh release create "$TAG" --repo "${{ github.repository }}" --title "Pookify Desktop $TAG" --notes "Pookify Desktop (.AppImage, .deb, .tar.gz, .zip, .exe & .dmg). GPL-3.0."
+          FILES=$(find dist -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.tar.gz' -o -name '*.zip' -o -name '*.exe' -o -name '*.dmg' \))
           if [ -n "$FILES" ]; then
             gh release upload "$TAG" $FILES --repo "${{ github.repository }}" --clobber
           fi
